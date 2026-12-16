@@ -1137,16 +1137,19 @@ public:
         ed->setSelectionBackgroundColor(selBg);
         ed->setSelectionForegroundColor(selFg);
         ed->setEdgeColor(edge);
-        ed->setFoldMarginColors(foldFg, foldBg);
-        ed->setMarginsBackgroundColor(foldBg);
+        applyLexer(ed, ed->lang);
+        // Margin (Zeilennummern/Folding) in exakt der Editor-Farbe halten.
+        // WICHTIG: nach applyLexer(), sonst ueberschreibt der Lexer (setPaper(-1))
+        // den STYLE_LINENUMBER wieder.
+        ed->setFoldMarginColors(foldFg, paper);   // nahtlos: gleiche Farbe wie Editor
+        ed->setMarginsBackgroundColor(paper);
         ed->setMarginsForegroundColor(foldFg);
         ed->SendScintilla(QsciScintillaBase::SCI_STYLESETBACK,
                           QsciScintillaBase::STYLE_LINENUMBER,
-                          static_cast<long>(foldBg.rgb()));
+                          static_cast<long>(paper.rgb()));
         ed->SendScintilla(QsciScintillaBase::SCI_STYLESETFORE,
                           QsciScintillaBase::STYLE_LINENUMBER,
                           static_cast<long>(foldFg.rgb()));
-        applyLexer(ed, ed->lang);
     }
 
     void applyLexer(Editor *ed, const QString &lang)
