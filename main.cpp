@@ -63,6 +63,9 @@
 
 #include <algorithm>
 #include <functional>
+#include <unistd.h>
+
+#include <QTemporaryDir>
 #include <Qsci/qsciscintillabase.h>
 #include <Qsci/qscilexer.h>
 #include <Qsci/qscilexeravs.h>
@@ -576,8 +579,10 @@ static QString mdInlinePass(QString s)
     return s;
 }
 
-static QString markdownToHtml(const QString &md)
+static QString markdownToHtml(const QString &md, int depth = 0)
 {
+    if (depth > 16)   // cap recursion: deeply nested blockquotes must not
+        return mdEscape(md);   // overflow the stack on untrusted input
     QStringList lines;
     for (const QString &raw : md.split(QLatin1Char('\n'))) {
         QString ln(raw);
@@ -608,7 +613,8 @@ static QString markdownToHtml(const QString &md)
     auto flushQuote = [&]() {
         if (!quoteLines.isEmpty()) {
             out += QStringLiteral("<blockquote>%1</blockquote>\n")
-                       .arg(markdownToHtml(quoteLines.join(QLatin1Char('\n'))));
+                       .arg(markdownToHtml(quoteLines.join(QLatin1Char('\n')),
+                                           depth + 1));
             quoteLines.clear();
         }
     };
@@ -986,6 +992,7 @@ public:
     QPlainTextEdit *outView = nullptr;
     QLabel *outHeader = nullptr;
     QProcess *runProc = nullptr;
+    QTemporaryDir *runTempDir = nullptr;
     QAction *actRun = nullptr;
     QAction *actRunStop = nullptr;
     QAction *actRunEnabled = nullptr;
@@ -1273,8 +1280,21 @@ public:
 
     void closeAll()
     {
-        while (tabs->count() > 0)
-            closeTab(tabs->count() - 1);
+        // closeTab() legt bei 0 Tabs ein neues Dokument an - das wuerde die
+        // Schleife endlos laufen lassen. Deshalb hier ohne newDocument.
+        while (tabs->count() > 0) {
+            auto *ed = static_cast<Editor *>(tabs->widget(tabs->count() - 1));
+            if (!ed)
+                break;
+            if (!maybeSave(ed))
+                return;
+            editors.removeAll(ed);
+            tabs->removeTab(tabs->count() - 1);
+            ed->deleteLater();
+        }
+        newDocument();
+        refreshTabLabels();
+        updateWindowTitle();
     }
 
     // ------------------------------------------------------------- Search
@@ -1306,15 +1326,6 @@ public:
     // Indicator 8 is reserved for "highlight all matches".
     static constexpr int HL_INDICATOR = 8;
 
-    long matchFlags(bool re, bool cs, bool word)
-    {
-        long flags = 0;
-        if (re)   flags |= 0x00200000;  // SCFIND_REGEXP
-        if (cs)   flags |= 0x4;         // SCFIND_MATCHCASE
-        if (word) flags |= 0x2;         // SCFIND_WHOLEWORD
-        return flags;
-    }
-
     // Iterate all matches (forward, no wrap). fn(matchStartPos, matchEndPos).
     template <typename Fn>
     void forEachMatch(Editor *ed, const QString &pattern, bool re, bool cs,
@@ -1322,6 +1333,21 @@ public:
     {
         if (!ed || pattern.isEmpty())
             return;
+        // preserve the user's selection/cursor: findFirst moves it
+        int sLF = 0, sIF = 0, sLT = 0, sIT = 0;
+        const bool hadSel = ed->hasSelectedText();
+        if (hadSel)
+            ed->getSelection(&sLF, &sIF, &sLT, &sIT);
+        else
+            ed->getCursorPosition(&sLF, &sIF);
+        struct Restore {
+            Editor *ed; bool hadSel; int a, b, c, d;
+            ~Restore() {
+                if (hadSel) ed->setSelection(a, b, c, d);
+                else ed->setCursorPosition(a, b);
+            }
+        } restore{ed, hadSel, sLF, sIF, sLT, sIT};
+
         int line = 0, index = 0;
         long guard = 0;
         const long maxGuard = ed->text().length() + 10;
@@ -1561,8 +1587,7 @@ public:
         settings.setValue(QStringLiteral("view/wrap"), flagWrap);
         settings.setValue(QStringLiteral("view/whitespace"), flagWs);
         settings.setValue(QStringLiteral("view/indentguides"), flagGuides);
-        settings.setValue(QStringLiteral("view/theme"),
-                          dark ? QStringLiteral("dark") : QStringLiteral("light"));
+        settings.setValue(QStringLiteral("view/theme"), themeKey);
         settings.setValue(QStringLiteral("view/fontsize"), fontSize);
         settings.setValue(QStringLiteral("window/geometry"), saveGeometry());
         QStringList open;
@@ -1575,6 +1600,7 @@ public:
 protected:
     void closeEvent(QCloseEvent *event) override
     {
+        stopRun();   // beendet laufende lokale Prozesse / Docker-Container sauber
         for (Editor *ed : editors) {
             if (!maybeSave(ed)) {
                 event->ignore();
@@ -2224,7 +2250,7 @@ protected:
         for (QChar &ch : r) {
             if (ch.isLetter()) {
                 ch = atWordStart ? ch.toUpper() : ch.toLower();
-                atWordStart = ch.isSpace();
+                atWordStart = false;
             } else if (ch.isSpace()) {
                 atWordStart = true;
             }
@@ -2461,30 +2487,39 @@ private:
         if (actRunStop) actRunStop->setEnabled(running);
     }
 
+    // Quote a string for safe use inside a POSIX shell command
+    // (single quotes; embedded single quotes become '"'"').
+    static QString shQuote(const QString &s)
+    {
+        QString r(s);
+        r.replace(QLatin1Char('\''), QStringLiteral("'\"'\"'"));
+        return QLatin1Char('\'') + r + QLatin1Char('\'');
+    }
+
     // Build the inner shell command that runs/compiles the given file.
+    // All paths are shQuote()d - never interpolate raw file names.
     // In container mode the file lives under /work, locally at its real path.
     QString buildInnerCommand(const npplx::LangDef &def, const QString &file,
                               const QString &workDir, bool inContainer)
     {
-        const QString f = inContainer
+        const QString f = shQuote(inContainer
             ? QStringLiteral("/work/") + QFileInfo(file).fileName()
-            : QStringLiteral("\"%1\"").arg(file);
+            : file);
         const QString cmd = QLatin1String(def.runCmd);
         switch (def.run) {
         case npplx::RunMode::Direct:
-            return QStringLiteral("%1 %2").arg(cmd, f);
         case npplx::RunMode::Shell:
             return QStringLiteral("%1 %2").arg(cmd, f);
         case npplx::RunMode::C:
             return QStringLiteral("gcc -O2 %1 -o %2/a.out && %2/a.out")
-                .arg(f, workDir);
+                .arg(f, shQuote(workDir));
         case npplx::RunMode::Cpp:
             return QStringLiteral("g++ -O2 -std=c++17 %1 -o %2/a.out && %2/a.out")
-                .arg(f, workDir);
+                .arg(f, shQuote(workDir));
         case npplx::RunMode::Java: {
             const QString cls = QFileInfo(file).completeBaseName();
             const QString dir = inContainer ? QStringLiteral("/work")
-                                            : QStringLiteral("\"%1\"").arg(workDir);
+                                            : shQuote(workDir);
             return QStringLiteral("javac %1 && java -cp %2 %3").arg(f, dir, cls);
         }
         default:
@@ -2513,13 +2548,24 @@ private:
             return;
 
         // Use the real file when possible; otherwise spill the buffer to a
-        // temp file (also when the document has unsaved changes).
+        // temp file (also when the document has unsaved changes). The temp
+        // dir comes from QTemporaryDir: atomically created with 0700, so no
+        // predictable /tmp path and no symlink race.
         QString file = ed->filepath;
         QString workDir = QFileInfo(file).absolutePath();
         if (file.isEmpty() || ed->isModified()) {
-            workDir = QDir::temp().filePath(
-                QStringLiteral("npplx-run-%1").arg(QCoreApplication::applicationPid()));
-            QDir().mkpath(workDir);
+            if (!runTempDir) {
+                runTempDir = new QTemporaryDir(
+                    QDir::temp().filePath(QStringLiteral("npplx-run-XXXXXX")));
+                runTempDir->setAutoRemove(true);
+                if (!runTempDir->isValid()) {
+                    statusBar()->showMessage(QStringLiteral(
+                        "Temporäres Verzeichnis konnte nicht angelegt werden."),
+                        5000);
+                    return;
+                }
+            }
+            workDir = runTempDir->path();
             const QString base = file.isEmpty()
                 ? QStringLiteral("untitled") : QFileInfo(file).fileName();
             file = workDir + QLatin1Char('/') + base;
@@ -2545,17 +2591,41 @@ private:
 
         QString program;
         QStringList args;
-        QString inner;
         if (useContainer) {
-            inner = buildInnerCommand(*def, file, QStringLiteral("/tmp"), true);
+            // Hardened container: no network, resource limits, non-root user,
+            // only the file's directory mounted. Arguments are passed as a
+            // list (no host shell), the inner command uses shQuote()d paths.
+            const QString inner = buildInnerCommand(*def, file,
+                                                    QStringLiteral("/tmp"), true);
             program = QStringLiteral("docker");
             args = {QStringLiteral("run"), QStringLiteral("--rm"), QStringLiteral("-i"),
+                    QStringLiteral("--network"), QStringLiteral("none"),
+                    QStringLiteral("--user"),
+                    QStringLiteral("%1:%2").arg(::getuid()).arg(::getgid()),
+                    QStringLiteral("--memory"), QStringLiteral("512m"),
+                    QStringLiteral("--cpus"), QStringLiteral("1"),
                     QStringLiteral("-v"), QStringLiteral("%1:/work").arg(workDir),
                     QStringLiteral("-w"), QStringLiteral("/work"),
                     QLatin1String(def->image),
                     QStringLiteral("sh"), QStringLiteral("-c"), inner};
+        } else if (def->run == npplx::RunMode::Direct
+                   || def->run == npplx::RunMode::Shell) {
+            // No shell at all: interpreter + file as separate arguments,
+            // so file names with spaces/quotes/metacharacters are safe.
+            QStringList parts = QProcess::splitCommand(
+                QString::fromLatin1(def->runCmd));
+            if (parts.isEmpty()) {
+                statusBar()->showMessage(QStringLiteral(
+                    "Kein Interpreter konfiguriert."), 5000);
+                return;
+            }
+            program = parts.takeFirst();
+            args = parts;
+            args.append(file);
         } else {
-            inner = buildInnerCommand(*def, file, workDir, false);
+            // Compiled languages need a shell for "compile && run", but all
+            // interpolated paths are shQuote()d.
+            const QString inner = buildInnerCommand(*def, file, workDir, false);
             program = QStringLiteral("/bin/sh");
             args = {QStringLiteral("-c"), inner};
         }
@@ -2789,10 +2859,12 @@ private:
 
         menuEdit->addSeparator();
         QMenu *menuIndent = menuEdit->addMenu(QStringLiteral("Einzug"));
-        addSimple(menuIndent, QStringLiteral("Auswahl einruecken (Tab)"),
-                  QStringLiteral("Tab"), &MainWindow::indentSelection);
-        addSimple(menuIndent, QStringLiteral("Auswahl ausruecken (Shift+Tab)"),
-                  QStringLiteral("Shift+Tab"), &MainWindow::outdentSelection);
+        // no window shortcuts here: Tab/Shift+Tab must reach the editor
+        // (QsciScintilla handles indent/outdent natively)
+        addSimple(menuIndent, QStringLiteral("Auswahl einruecken"),
+                  QString(), &MainWindow::indentSelection);
+        addSimple(menuIndent, QStringLiteral("Auswahl ausruecken"),
+                  QString(), &MainWindow::outdentSelection);
 
         menuEdit->addSeparator();
         QAction *actComment = mkAction(
@@ -3265,17 +3337,37 @@ void FindReplaceDialog::findFrom(bool backward)
         return;
     int line = 0, index = 0;
     ed->getCursorPosition(&line, &index);
-    if (!ed->findFirst(pattern, checkRegex->isChecked(),
-                       checkCase->isChecked(), checkWord->isChecked(),
-                       false, !backward, line, index)) {
-        main->statusBar()->showMessage(
-            QStringLiteral("Keine weiteren Treffer."), 4000);
-        return;
-    }
+    long selStart = -1, selEnd = -1;
     if (checkSelection->isChecked() && ed->hasSelectedText()) {
-        // note: findFirst leaves the match selected; verify it lies inside
-        // the range that was selected when "Nur in Auswahl" is active
+        selStart = ed->SendScintilla(QsciScintillaBase::SCI_GETSELECTIONSTART);
+        selEnd   = ed->SendScintilla(QsciScintillaBase::SCI_GETSELECTIONEND);
     }
+    // search until a match inside the (optional) selection range is found
+    for (int guard = 0; guard < 100000; ++guard) {
+        if (!ed->findFirst(pattern, checkRegex->isChecked(),
+                           checkCase->isChecked(), checkWord->isChecked(),
+                           false, !backward, line, index))
+            break;
+        if (selStart < 0)
+            return;   // match found, no range restriction
+        const long mStart = ed->SendScintilla(
+            QsciScintillaBase::SCI_GETSELECTIONSTART);
+        const long mEnd = ed->SendScintilla(
+            QsciScintillaBase::SCI_GETSELECTIONEND);
+        if (mStart >= selStart && mEnd <= selEnd)
+            return;   // match inside the selection
+        // advance past this match and keep looking
+        const int l = static_cast<int>(ed->SendScintilla(
+            QsciScintillaBase::SCI_LINEFROMPOSITION, mEnd));
+        const long lineStart = ed->SendScintilla(
+            QsciScintillaBase::SCI_POSITIONFROMLINE, l);
+        line = l;
+        index = static_cast<int>(mEnd - lineStart);
+        if (mEnd == mStart)
+            ++index;
+    }
+    main->statusBar()->showMessage(
+        QStringLiteral("Keine weiteren Treffer."), 4000);
 }
 
 void FindReplaceDialog::replaceOne()
@@ -3315,8 +3407,9 @@ void FindReplaceDialog::replaceAll()
         selEnd   = ed->SendScintilla(QsciScintillaBase::SCI_GETSELECTIONEND);
     }
 
+    // "Alle ersetzen" starts at the beginning of the document
+    // (like Notepad++), not at the cursor.
     int line = 0, index = 0;
-    ed->getCursorPosition(&line, &index);
     int count = 0;
     ed->beginUndoAction();
     while (count < 100000) {
@@ -3328,11 +3421,32 @@ void FindReplaceDialog::replaceAll()
             QsciScintillaBase::SCI_GETSELECTIONSTART);
         const long mEnd = ed->SendScintilla(
             QsciScintillaBase::SCI_GETSELECTIONEND);
-        if (selEnd >= 0 && (mStart < selStart || mEnd > selEnd))
-            break;   // match outside the selected range
-        ed->replace(editReplace->text());
+        if (selEnd >= 0) {
+            if (mStart < selStart) {
+                // before the selection: skip, keep searching
+                const int l = static_cast<int>(ed->SendScintilla(
+                    QsciScintillaBase::SCI_LINEFROMPOSITION, mEnd));
+                const long ls = ed->SendScintilla(
+                    QsciScintillaBase::SCI_POSITIONFROMLINE, l);
+                line = l;
+                index = static_cast<int>(mEnd - ls) + (mEnd == mStart ? 1 : 0);
+                continue;
+            }
+            if (mEnd > selEnd)
+                break;   // past the selection end: stop
+        }
+        const QString repl = editReplace->text();
+        ed->replace(repl);
         ++count;
-        ed->getCursorPosition(&line, &index);
+        if (selEnd >= 0)
+            selEnd += repl.length() - (mEnd - mStart);  // keep range valid
+        if (mEnd <= mStart) {
+            // empty match: advance manually to avoid an infinite loop
+            ed->getCursorPosition(&line, &index);
+            ++index;
+        } else {
+            ed->getCursorPosition(&line, &index);
+        }
     }
     ed->endUndoAction();
     refreshHighlight();
@@ -3374,8 +3488,10 @@ int main(int argc, char *argv[])
         QString inPath;
         QString outPath;
         bool plain = false;
-        for (int i = 2; i < args.size(); ++i) {
+        for (int i = 1; i < args.size(); ++i) {
             const QString a = args.at(i);
+            if (a == QLatin1String("--to-pdf"))
+                continue;   // the mode flag itself is not a file name
             if (a == QLatin1String("--plain"))
                 plain = true;
             else if (inPath.isEmpty())

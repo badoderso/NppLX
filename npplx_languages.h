@@ -91,7 +91,7 @@ inline const std::vector<LangDef> &languages()
         {"Awk",          Lex::Perl,     "awk",                   "#",  "Skriptsprachen", RunMode::Direct, "awk -f",  "gawk:latest"},
         {"Sed",          Lex::Bash,     "sed",                   "#",  "Skriptsprachen", RunMode::None,   "",        ""},
         {"PowerShell",   Lex::Batch,    "ps1,psm1,psd1",         "#",  "Skriptsprachen", RunMode::Direct, "pwsh",    "mcr.microsoft.com/powershell:lts-alpine"},
-        {"Batch",        Lex::Batch,    "bat,cmd",               "REM","Skriptsprachen", RunMode::Shell,  "cmd",     "mcr.microsoft.com/windows/servercore:ltsc2022"},
+        {"Batch",        Lex::Batch,    "bat,cmd",               "REM","Skriptsprachen", RunMode::None,   "",        "mcr.microsoft.com/windows/servercore:ltsc2022"},
         {"Vim Script",   Lex::Bash,     "vim,vimrc",             "\"", "Skriptsprachen", RunMode::None,   "",        ""},
         {"AutoHotkey",   Lex::Batch,    "ahk",                   ";",  "Skriptsprachen", RunMode::None,   "",        ""},
         {"AutoIt",       Lex::Batch,    "au3",                   ";",  "Skriptsprachen", RunMode::None,   "",        ""},
@@ -107,7 +107,7 @@ inline const std::vector<LangDef> &languages()
         {"Stylus",       Lex::CSS,      "styl",                  "//", "Web & Markup", RunMode::None, "",         ""},
         {"XML",          Lex::XML,      "xml,xsl,xslt,svg,ui,glade,kml,plist,csproj,vcxproj,config,rss,atom", "<!--", "Web & Markup", RunMode::None, "", ""},
         {"XAML",         Lex::XML,      "xaml",                  "<!--", "Web & Markup", RunMode::None, "",       ""},
-        {"JSON",         Lex::JSON,     "json,jsonc,ipynb,geojson", "//", "Web & Markup", RunMode::Direct, "node -e", "node:slim"},
+        {"JSON",         Lex::JSON,     "json,jsonc,ipynb,geojson", "//", "Web & Markup", RunMode::None, "",        "node:slim"},
         {"JSON5",        Lex::JSON,     "json5",                 "//", "Web & Markup", RunMode::None, "",        ""},
         {"YAML",         Lex::YAML,     "yaml,yml",              "#",  "Web & Markup", RunMode::None, "",         ""},
         {"Markdown",     Lex::Markdown, "md,markdown,mdx",       "<!--", "Web & Markup", RunMode::None, "",       ""},
@@ -224,8 +224,10 @@ inline const LangDef *findByPath(const QString &path)
             const QStringList parts = QString::fromLatin1(d.exts).split(QLatin1Char(','));
             for (const QString &p : parts) {
                 const QString ext = p.trimmed();
+                // first registration wins: ambiguous extensions (.m, .cls,
+                // ...) are resolved deterministically in registry order
                 if (!ext.isEmpty())
-                    m[ext.toStdString()] = &d;
+                    m.try_emplace(ext.toStdString(), &d);
             }
         }
         return m;
