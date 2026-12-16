@@ -288,35 +288,70 @@ const Theme &themeByKey(const QString &key)
 // Subtle app-wide stylesheet for dark themes (menus, tabs, docks, toolbar).
 QString appStyleSheet(const Theme &t)
 {
-    if (!t.dark)
-        return QString();
-    const QString bg = t.window.name();
-    const QString bg2 = t.button.name();
-    const QString fg = t.windowText.name();
-    const QString hl = t.highlight.name();
+    // UI/UX spec: clean minimal look, hairline borders, concentric radii
+    // (panels 10px, controls 6px with 8px padding), accent color, subtle
+    // hover states. Palette follows the spec for light and dark mode.
+    const bool dk = t.dark;
+    const QString bg       = dk ? QStringLiteral("#141417") : QStringLiteral("#f5f5f7");
+    const QString panel    = dk ? QStringLiteral("#1c1c20") : QStringLiteral("#ffffff");
+    const QString panel2   = dk ? QStringLiteral("#26262b") : QStringLiteral("#ececf0");
+    const QString hair     = dk ? QStringLiteral("rgba(255,255,255,0.12)")
+                                : QStringLiteral("rgba(0,0,0,0.08)");
+    const QString fg       = dk ? QStringLiteral("#f5f5f7") : QStringLiteral("#1d1d1f");
+    const QString fg2      = dk ? QStringLiteral("#98989d") : QStringLiteral("#6e6e73");
+    const QString accent   = dk ? QStringLiteral("#0a84ff") : QStringLiteral("#007aff");
+    const QString hover    = dk ? QStringLiteral("rgba(255,255,255,0.08)")
+                                : QStringLiteral("rgba(0,0,0,0.06)");
+    const QString fontFam  = QStringLiteral(
+        "\"Segoe UI\", \"Inter\", Roboto, \"Noto Sans\", sans-serif");
     return QStringLiteral(
-        "QMenu { background-color: %1; color: %2; border: 1px solid %3; }"
-        "QMenu::item:selected { background-color: %4; }"
-        "QMenuBar { background-color: %1; color: %2; }"
-        "QMenuBar::item:selected { background-color: %4; }"
-        "QToolBar { background-color: %1; border: none; spacing: 4px; }"
-        "QToolButton:hover { background-color: %3; }"
-        "QToolButton:pressed { background-color: %4; }"
-        "QTabWidget::pane { border: 1px solid %3; }"
-        "QTabBar::tab { background-color: %1; color: %2; padding: 5px 12px; "
-        "border: 1px solid %3; border-bottom: none; }"
-        "QTabBar::tab:selected { background-color: %3; }"
-        "QDockWidget { color: %2; titlebar-close-icon: none; }"
-        "QDockWidget::title { background-color: %3; color: %2; padding: 4px; }"
-        "QStatusBar { background-color: %1; color: %2; }"
-        "QLineEdit, QPlainTextEdit, QTreeWidget, QTextBrowser { "
-        "background-color: %5; color: %2; border: 1px solid %3; }"
-        "QPushButton { background-color: %3; color: %2; border: 1px solid %3; "
-        "padding: 4px 10px; }"
-        "QPushButton:hover { background-color: %4; }"
-        "QCheckBox { color: %2; }"
-        "QLabel { color: %2; }"
-        ).arg(bg, fg, bg2, hl, t.base.name());
+        "QMainWindow, QDialog { background-color: %1; }"
+        "QWidget { color: %4; font-family: %9; }"
+        "QLabel { color: %4; }"
+        "QMenuBar { background-color: %1; color: %4; padding: 2px; }"
+        "QMenuBar::item { padding: 5px 10px; border-radius: 6px; }"
+        "QMenuBar::item:selected { background-color: %8; }"
+        "QMenu { background-color: %2; color: %4; border: 1px solid %6; "
+        "border-radius: 8px; padding: 4px; }"
+        "QMenu::item { padding: 6px 24px 6px 12px; border-radius: 6px; }"
+        "QMenu::item:selected { background-color: %7; color: #ffffff; }"
+        "QMenu::item:disabled { color: %5; }"
+        "QMenu::separator { height: 1px; background: %6; margin: 4px 8px; }"
+        "QToolBar { background-color: %1; border: none; spacing: 6px; padding: 4px 6px; }"
+        "QToolButton { background-color: transparent; color: %4; border: none; "
+        "border-radius: 6px; padding: 6px 8px; }"
+        "QToolButton:hover { background-color: %8; }"
+        "QToolButton:pressed { background-color: %7; color: #ffffff; }"
+        "QToolButton:disabled { color: %5; }"
+        "QToolButton[accent=\"run\"] { color: #30d158; }"
+        "QToolButton[accent=\"run\"]:hover { background-color: rgba(48,209,88,0.15); }"
+        "QToolButton[accent=\"stop\"] { color: #ff453a; }"
+        "QToolButton[accent=\"stop\"]:hover { background-color: rgba(255,69,58,0.15); }"
+        "QTabWidget::pane { border: 1px solid %6; border-top: none; border-radius: 0 0 8px 8px; }"
+        "QTabBar::tab { background-color: transparent; color: %5; padding: 6px 14px; "
+        "border: none; border-radius: 6px; margin-right: 2px; }"
+        "QTabBar::tab:selected { background-color: %2; color: %4; }"
+        "QTabBar::tab:hover:!selected { background-color: %8; }"
+        "QDockWidget { color: %4; }"
+        "QDockWidget::title { background-color: %2; color: %4; padding: 6px 10px; "
+        "border-radius: 6px; font-weight: 600; }"
+        "QStatusBar { background-color: %1; color: %5; border-top: 1px solid %6; }"
+        "QStatusBar QLabel { color: %5; }"
+        "QLineEdit, QPlainTextEdit, QTreeWidget, QTextBrowser { background-color: %2; "
+        "color: %4; border: 1px solid %6; border-radius: 6px; padding: 4px; }"
+        "QLineEdit:focus, QPlainTextEdit:focus, QTextBrowser:focus { border: 1px solid %7; }"
+        "QPushButton { background-color: %3; color: %4; border: 1px solid %6; "
+        "border-radius: 6px; padding: 6px 14px; }"
+        "QPushButton:hover { background-color: %8; border-color: %7; }"
+        "QPushButton:pressed { background-color: %7; color: #ffffff; }"
+        "QPushButton:disabled { color: %5; background-color: %3; }"
+        "QCheckBox { color: %4; spacing: 6px; }"
+        "QCheckBox::indicator { width: 16px; height: 16px; border-radius: 4px; "
+        "border: 1px solid %6; background-color: %2; }"
+        "QCheckBox::indicator:checked { background-color: %7; border-color: %7; }"
+        "QToolTip { background-color: %2; color: %4; border: 1px solid %6; "
+        "border-radius: 6px; padding: 4px 8px; }"
+        ).arg(bg, panel, panel2, fg, fg2, hair, accent, hover, fontFam);
 }
 
 // Create the QScintilla lexer for a registry language name.
@@ -791,19 +826,53 @@ static QString markdownToHtml(const QString &md, int depth = 0)
     return out;
 }
 
+// Print/PDF-friendly base CSS: dark text on light paper, nicer typography.
 static QString mdCss()
 {
     return QStringLiteral(
-        "h1 { font-size: 22pt; font-weight: bold; }\n"
-        "h2 { font-size: 18pt; font-weight: bold; }\n"
-        "h3 { font-size: 15pt; font-weight: bold; }\n"
-        "h4 { font-size: 13pt; font-weight: bold; }\n"
-        "h5 { font-size: 12pt; font-weight: bold; }\n"
-        "h6 { font-size: 11pt; font-weight: bold; }\n"
-        "code { font-family: monospace; }\n"
-        "pre { font-family: monospace; }\n"
-        "blockquote { color: #555555; }\n"
-        "th { background-color: #efefef; }\n");
+        "body { font-family: system-ui, sans-serif; font-size: 10.5pt; color: #1d1d1f; }\\n"
+        "h1 { font-size: 20pt; font-weight: 700; margin-top: 18pt; margin-bottom: 8pt; }\\n"
+        "h2 { font-size: 16pt; font-weight: 700; margin-top: 16pt; margin-bottom: 6pt; }\\n"
+        "h3 { font-size: 13pt; font-weight: 700; margin-top: 12pt; margin-bottom: 4pt; }\\n"
+        "h4 { font-size: 11.5pt; font-weight: 700; }\\n"
+        "h5 { font-size: 10.5pt; font-weight: 700; }\\n"
+        "h6 { font-size: 10pt; font-weight: 700; }\\n"
+        "code { font-family: monospace; font-size: 9.5pt; background-color: #f0f0f2; }\\n"
+        "pre { font-family: monospace; font-size: 9.5pt; background-color: #f5f5f7; "
+        "border: 1px solid #e0e0e4; margin-top: 6pt; margin-bottom: 6pt; }\\n"
+        "blockquote { color: #6e6e73; border-left: 3px solid #d0d0d4; margin-left: 6pt; }\\n"
+        "a { color: #007aff; }\\n"
+        "th { background-color: #efeff1; }\\n"
+        "hr { border: none; border-top: 1px solid #d8d8dc; }\\n");
+}
+
+// Live-preview CSS: theme-aware, so text is always readable on the themed
+// background (fixes invisible light-on-white text in dark themes).
+static QString mdPreviewCss(const Theme &t)
+{
+    const QString fg     = t.text.name();
+    const QString bg     = t.base.name();
+    const QString sec    = t.dark ? QStringLiteral("#98989d") : QStringLiteral("#6e6e73");
+    const QString accent = t.dark ? QStringLiteral("#0a84ff") : QStringLiteral("#007aff");
+    const QString codeBg = t.dark ? QStringLiteral("#26262b") : QStringLiteral("#f0f0f2");
+    const QString hair   = t.dark ? QStringLiteral("#3a3a40") : QStringLiteral("#d8d8dc");
+    const QString thBg   = t.dark ? QStringLiteral("#2c2c31") : QStringLiteral("#efeff1");
+    return QStringLiteral(
+        "body { font-family: system-ui, sans-serif; font-size: 10.5pt; color: %1; background-color: %2; }\\n"
+        "h1 { font-size: 20pt; font-weight: 700; margin-top: 18pt; margin-bottom: 8pt; color: %1; }\\n"
+        "h2 { font-size: 16pt; font-weight: 700; margin-top: 16pt; margin-bottom: 6pt; color: %1; }\\n"
+        "h3 { font-size: 13pt; font-weight: 700; margin-top: 12pt; margin-bottom: 4pt; color: %1; }\\n"
+        "h4 { font-size: 11.5pt; font-weight: 700; color: %1; }\\n"
+        "h5 { font-size: 10.5pt; font-weight: 700; color: %1; }\\n"
+        "h6 { font-size: 10pt; font-weight: 700; color: %1; }\\n"
+        "code { font-family: monospace; font-size: 9.5pt; background-color: %5; color: %1; }\\n"
+        "pre { font-family: monospace; font-size: 9.5pt; background-color: %5; color: %1; "
+        "border: 1px solid %7; margin-top: 6pt; margin-bottom: 6pt; }\\n"
+        "blockquote { color: %3; border-left: 3px solid %7; margin-left: 6pt; }\\n"
+        "a { color: %4; }\\n"
+        "th { background-color: %8; color: %1; }\\n"
+        "hr { border: none; border-top: 1px solid %7; }\\n")
+        .arg(fg, bg, sec, accent, codeBg, hair, thBg);
 }
 
 static QString plainTextHtml(const QString &text)
@@ -930,6 +999,8 @@ public:
 
         buildDocks();
         buildMenus();
+        applyDockTheme();
+        updateRunVisibility();
 
         labelPos  = new QLabel(this);
         labelLen  = new QLabel(this);
@@ -1073,6 +1144,7 @@ public:
     void applyLexer(Editor *ed, const QString &lang)
     {
         ed->lang = lang;
+        updateRunVisibility();
         QsciLexer *old = ed->lexer();
         QsciLexer *lex = lang.isEmpty() ? nullptr : makeLexer(lang, ed);
         ed->setLexer(lex);
@@ -1448,6 +1520,8 @@ public:
         qApp->setStyleSheet(appStyleSheet(th));
         for (Editor *ed : editors)
             applyColors(ed);
+        applyDockTheme();
+        updateRunVisibility();
         updateStatus();
     }
 
@@ -1519,6 +1593,7 @@ public:
         updateWindowTitle();
         updateStatus();
         syncMdDock();
+        updateRunVisibility();
     }
 
     void updateWindowTitle()
@@ -1738,6 +1813,33 @@ protected:
         addDockWidget(Qt::BottomDockWidgetArea, dockOut);
     }
 
+    // Push the current theme into the dock widgets that render rich text
+    // (QTextBrowser viewport ignores app-level background in some Qt builds,
+    // so set widget stylesheet + palette explicitly -> text always readable).
+    void applyDockTheme()
+    {
+        if (mdView) {
+            const Theme &t = themeByKey(themeKey);
+            mdView->setStyleSheet(QStringLiteral(
+                "QTextBrowser { background-color: %1; color: %2; border: none; }")
+                .arg(t.base.name(), t.text.name()));
+            QPalette p = mdView->palette();
+            p.setColor(QPalette::Base, t.base);
+            p.setColor(QPalette::Text, t.text);
+            mdView->setPalette(p);
+        }
+    }
+
+    // Run/Stop toolbar buttons only make sense for executable languages.
+    void updateRunVisibility()
+    {
+        Editor *ed = currentEditor();
+        const npplx::LangDef *def = ed ? npplx::findByName(ed->lang) : nullptr;
+        const bool runnable = def && def->run != npplx::RunMode::None;
+        if (actRun) actRun->setVisible(runnable);
+        if (actRunStop) actRunStop->setVisible(runnable);
+    }
+
     void renderMd()
     {
         if (!mdView || !dockMd->isVisible())
@@ -1747,8 +1849,8 @@ protected:
             mdView->clear();
             return;
         }
+        mdView->document()->setDefaultStyleSheet(mdPreviewCss(themeByKey(themeKey)));
         if (ed->lang != QLatin1String("Markdown")) {
-            mdView->document()->setDefaultStyleSheet(mdCss());
             mdView->setHtml(QStringLiteral(
                 "<p>Die Markdown-Vorschau rendert das aktive Markdown-"
                 "Dokument live mit.</p>"
@@ -1756,7 +1858,6 @@ protected:
                 "oeffnen oder Sprache per Ansicht setzen.</p>"));
             return;
         }
-        mdView->document()->setDefaultStyleSheet(mdCss());
         mdView->setHtml(markdownToHtml(ed->text()));
     }
 
@@ -3082,11 +3183,13 @@ private:
         actRun = menuRun->addAction(QStringLiteral("Ausfuehren (F5)"));
         actRun->setShortcut(QKeySequence(QStringLiteral("F5")));
         actRun->setIcon(style()->standardIcon(QStyle::SP_MediaPlay));
+        actRun->setProperty("accent", QStringLiteral("run"));
         connect(actRun, &QAction::triggered, this, [this]{ runCurrent(); });
 
         actRunStop = menuRun->addAction(QStringLiteral("Ausfuehrung stoppen"));
         actRunStop->setShortcut(QKeySequence(QStringLiteral("Shift+F5")));
         actRunStop->setIcon(style()->standardIcon(QStyle::SP_MediaStop));
+        actRunStop->setProperty("accent", QStringLiteral("stop"));
         connect(actRunStop, &QAction::triggered, this, [this]{ stopRun(); });
 
         menuRun->addSeparator();
