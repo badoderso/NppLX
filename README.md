@@ -16,17 +16,9 @@ Following the original, NppLX consists of two building blocks:
 - Editing component: Scintilla, bound through QScintilla (the same engine the original uses)
 - UI framework: Qt Widgets (replacing the original's Win32 framework)
 
-## Screenshots
+## Screenshot
 
-Dark and light theme (Gruvbox-inspired studio palette), both with the
-live Markdown preview (F9) showing inline math and a runnable code block:
-
-![NppLX, dark theme, Markdown preview](assets/screenshot.png)
-
-![NppLX, light theme, Markdown preview](assets/screenshot-light.png)
-
-The toolbar button "Dunkel"/"Hell" switches themes at any time
-(also via Ansicht -> Design); the choice persists across sessions.
+![NppLX with an open Markdown file](assets/screenshot.png)
 
 ## Features
 
@@ -34,16 +26,23 @@ The toolbar button "Dunkel"/"Hell" switches themes at any time
   and session restore (open files, window geometry)
 - Recently opened files
 - Find/replace: case sensitivity, whole-word, regular expressions, forward and
-  backward search, "replace all" as a single undo action
+  backward search, "replace all" as a single undo action, plus live
+  "highlight all matches", match counter, "replace in selection" and
+  persisted search options
 - Find all: result list in a dock, click to jump to the match
 - Find in files (Ctrl+Shift+F): recursive folder search with file name filter;
   binary and oversized files are skipped
-- Syntax highlighting for 20 languages (Python, C++, C#, Java, JavaScript,
-  HTML, XML, CSS, JSON, Markdown, YAML, INI, Bash, SQL, Makefile, CMake,
-  Lua, Ruby, Pascal, Diff)
+- Syntax highlighting for 129 languages (Python, C, C++, C#, Java, JavaScript,
+  TypeScript, Go, Rust, HTML, CSS, SQL, Markdown, YAML, JSON, Bash, ...),
+  driven by a central registry (`npplx_languages.h`); the language menu is
+  grouped by category
+- Optional code execution (Ausfuehren menu, F5): off by default (opt-in via
+  "Code-Ausfuehrung erlauben"), runs locally via the matching interpreter or,
+  when enabled and Docker is installed, inside a per-language Docker
+  container; output appears in a dock panel with stop/clear controls
 - Line numbers, code folding, bracket matching, auto-completion
 - Live Markdown preview (F9): renders headings, lists, tables, code blocks,
-  quotes, links, emphasis and inline math while you type
+  quotes, links and emphasis while you type
 - PDF export: File -> "Export as PDF ..." or from the header bar of the
   Markdown view; Markdown is rendered, other files are exported as plain text;
   print output supported as well (Ctrl+P)
@@ -64,9 +63,11 @@ npplx --to-pdf notes.txt letter.pdf --plain   # always plain text
 - Document statistics (lines, words, characters, selection)
 - Line-ending detection and conversion (Unix/Windows/Mac)
 - UTF-8/ANSI (Latin-1) encoding with automatic fallback detection
-- Light and dark themes (one-click toggle in the toolbar, design menu,
-  persisted across sessions), zoom, status bar
+- 7 themes (Hell, Dunkel, Monokai, Dracula, Nord, Solarized Hell/Dunkel)
+  with matching app-wide styling, zoom, status bar
 - Fullscreen (F11) and always-on-top (F12)
+- Extras: read-only toggle (Ctrl+Shift+R), open containing folder, copy file
+  path, close other tabs, indent/outdent selection (Tab / Shift+Tab)
 
 ## Requirements
 
@@ -81,7 +82,7 @@ Download the `npplx_X.Y.Z-1_amd64.deb` from the
 [releases page](https://github.com/Jonny-IT1/NppLX/releases) and install it:
 
 ```
-sudo apt install ./npplx_1.2.1-1_amd64.deb
+sudo apt install ./npplx_1.1.1-1_amd64.deb
 ```
 
 Requires Qt >= 6.8 from your distribution's repositories.
@@ -159,59 +160,18 @@ npplx --to-pdf <input-file> [output-file] [--plain]
 - Exit codes: 0 on success, 2 when no input file is given,
   1 on read or write errors.
 
-## Inline math in Markdown
-
-The preview and the PDF export render a practical TeX subset without any
-external tools. Recognized delimiters: `$...$` (inline),
-`$$...$$`, `\(...\)` and `\[...\]` (display)
-as well as ```` ```math``` ```` fenced blocks.
-
-Supported: Greek letters, operators and relations (`\pm`,
-`\times`, `\leq`, `\neq`, `\approx`, ...),
-fractions (`\frac`, `\tfrac`), roots with indices
-(`\sqrt[3]{x}`), sub-/superscripts (including control words such
-as `x^\infty`), `\mathbb`/`\mathbf`/`\text`,
-sums, integrals and products with limits, primes and spacing commands;
-unknown macros stay visible as plain text. HTML characters inside math
-are escaped; a literal dollar sign is written as `\$`.
-
-## Running code blocks in Markdown
-
-Code fences labeled `python`, `c`, `cpp`, `sql` or
-`sqlite` can be executed directly from the preview:
-
-- python: the block runs with the configured Python interpreter
-- c / cpp: the block is compiled with gcc / g++ into a fresh temporary
-  directory and the resulting binary is executed
-- sql / sqlite: the block is fed to sqlite3 with `.headers on`
-  and `.mode column`
-
-Execution is strictly opt-in: a run control appears only for supported
-languages inside the preview, and nothing runs without an explicit
-click. Program paths are absolute and configurable
-(Extras -> "Werkzeuge für Code-Ausführung ..."); defaults are
-/usr/bin/python3, /usr/bin/gcc, /usr/bin/g++ and /usr/bin/sqlite3.
-Every process gets a fresh temporary directory, a 10 second timeout
-and a 100 KB output cap; no shell is involved at any point, so there
-are no shell escapes. Run controls never appear in exported PDFs.
-
 ## Testing
 
 Each release is validated with an independent, evidence-based test pass:
 
-- 1368 unit-level checks against the unmodified `main.cpp`
+- 1042 unit-level checks against the unmodified `main.cpp`
   (every functional group covered with more than 100 checks: static HTML
-  primitives, Markdown renderer including the complete inline-TeX engine,
-  code execution with real end-to-end runs of python, C, C++ and SQL blocks,
-  PDF writer, line operations, case conversion, comments, bookmarks,
-  search, statistics, GUI/tab management)
-- A 316-case command-line corpus (Markdown and plain-text conversions,
-  error cases, boundary cases including a 2 MB file, binary input,
+  primitives, Markdown renderer, PDF writer, line operations, case conversion,
+  comments, bookmarks, search, statistics, GUI/tab management)
+- A 316-case command-line corpus (65 Markdown and 15 plain-text conversions,
+  7 error cases, boundary cases including a 2 MB file, binary input,
   Latin-1, BOM and multi-page PDFs; every produced PDF verified with
-  qpdf --check and content spot checks) plus a 113-case corpus for the
-  math and code-fence features (glyph-level assertions in the extracted
-  text, brace regressions with timeout guards, escaped-dollar checks,
-  verification that run controls never leak into paper PDFs)
+  qpdf --check and content spot checks)
 - GUI smoke test under Xvfb with window title verification and screenshot
 
 ## Third-party components

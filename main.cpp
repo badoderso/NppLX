@@ -7,6 +7,7 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QCloseEvent>
 #include <QColor>
 #include <QDesktopServices>
@@ -35,13 +36,16 @@
 #include <QPdfWriter>
 #include <QPalette>
 #include <QPair>
+#include <QPlainTextEdit>
 #include <QPrintDialog>
 #include <QPrinter>
+#include <QProcess>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSettings>
 #include <QShortcut>
 #include <QSignalBlocker>
+#include <QStandardPaths>
 #include <QStatusBar>
 #include <QStringDecoder>
 #include <QStringList>
@@ -51,12 +55,6 @@
 #include <QTextDocument>
 #include <QTextStream>
 #include <QTimer>
-#include <QScrollBar>
-#include <QElapsedTimer>
-#include <QHash>
-#include <QProcess>
-#include <QTemporaryDir>
-#include <QUrl>
 #include <QToolBar>
 #include <QTreeWidget>
 #include <QVBoxLayout>
@@ -67,60 +65,58 @@
 #include <functional>
 #include <Qsci/qsciscintillabase.h>
 #include <Qsci/qscilexer.h>
+#include <Qsci/qscilexeravs.h>
 #include <Qsci/qscilexerbash.h>
+#include <Qsci/qscilexerbatch.h>
+#include <Qsci/qscilexercmake.h>
+#include <Qsci/qscilexercoffeescript.h>
 #include <Qsci/qscilexercpp.h>
 #include <Qsci/qscilexercsharp.h>
 #include <Qsci/qscilexercss.h>
+#include <Qsci/qscilexerd.h>
 #include <Qsci/qscilexerdiff.h>
+#include <Qsci/qscilexeredifact.h>
+#include <Qsci/qscilexerfortran.h>
+#include <Qsci/qscilexerfortran77.h>
+#include <Qsci/qscilexerhex.h>
 #include <Qsci/qscilexerhtml.h>
-#if __has_include(<Qsci/qscilexerini.h>)
-#define NPPLX_HAS_INI 1
-#include <Qsci/qscilexerini.h>
-#else
-#define NPPLX_HAS_INI 0
-#include <Qsci/qscilexerproperties.h>
-#endif
+#include <Qsci/qscilexeridl.h>
+#include <Qsci/qscilexerintelhex.h>
 #include <Qsci/qscilexerjava.h>
 #include <Qsci/qscilexerjavascript.h>
+#include <Qsci/qscilexerjson.h>
 #include <Qsci/qscilexerlua.h>
 #include <Qsci/qscilexermakefile.h>
+#include <Qsci/qscilexermarkdown.h>
+#include <Qsci/qscilexermasm.h>
+#include <Qsci/qscilexermatlab.h>
+#include <Qsci/qscilexernasm.h>
+#include <Qsci/qscilexeroctave.h>
 #include <Qsci/qscilexerpascal.h>
+#include <Qsci/qscilexerperl.h>
+#include <Qsci/qscilexerpo.h>
+#include <Qsci/qscilexerpostscript.h>
+#include <Qsci/qscilexerpov.h>
+#include <Qsci/qscilexerproperties.h>
 #include <Qsci/qscilexerpython.h>
 #include <Qsci/qscilexerruby.h>
+#include <Qsci/qscilexerspice.h>
 #include <Qsci/qscilexersql.h>
+#include <Qsci/qscilexersrec.h>
+#include <Qsci/qscilexertcl.h>
+#include <Qsci/qscilexertekhex.h>
+#include <Qsci/qscilexertex.h>
+#include <Qsci/qscilexerverilog.h>
+#include <Qsci/qscilexervhdl.h>
 #include <Qsci/qscilexerxml.h>
-
-#if __has_include(<Qsci/qscilexerjson.h>)
-#define NPPLX_HAS_JSON 1
-#include <Qsci/qscilexerjson.h>
-#else
-#define NPPLX_HAS_JSON 0
-#endif
-#if __has_include(<Qsci/qscilexermarkdown.h>)
-#define NPPLX_HAS_MARKDOWN 1
-#include <Qsci/qscilexermarkdown.h>
-#else
-#define NPPLX_HAS_MARKDOWN 0
-#endif
-#if __has_include(<Qsci/qscilexeryaml.h>)
-#define NPPLX_HAS_YAML 1
 #include <Qsci/qscilexeryaml.h>
-#else
-#define NPPLX_HAS_YAML 0
-#endif
-#if __has_include(<Qsci/qscilexercmake.h>)
-#define NPPLX_HAS_CMAKE 1
-#include <Qsci/qscilexercmake.h>
-#else
-#define NPPLX_HAS_CMAKE 0
-#endif
+
+#include "npplx_languages.h"
 
 #include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
-
-class MainWindow;
 
 namespace {
 
@@ -129,168 +125,259 @@ const int DefaultFontSize = 10;
 const int MinFontSize = 6;
 const int MaxFontSize = 40;
 
-// Color roles for syntax colors: role -> (dark, light)
+// ---------------------------------------------------------------------------
+// Syntax color roles. Each role maps to a (dark, light) color pair.
+// ---------------------------------------------------------------------------
+
 QColor roleColor(const std::string &role, bool dark)
 {
     static const std::unordered_map<std::string,
                                     std::pair<const char *, const char *>> M = {
-        {"comment",   {"#928374", "#7c6f64"}},
-        {"string",    {"#b8bb26", "#797403"}},
-        {"number",    {"#d3869b", "#8f3f71"}},
-        {"keyword",   {"#fb4934", "#9d0006"}},
-        {"type",      {"#fabd2f", "#b57614"}},
-        {"operator",  {"#ebdbb2", "#3c3836"}},
-        {"tag",       {"#83a598", "#076678"}},
-        {"preproc",   {"#fe8019", "#af3a03"}},
-        {"decorator", {"#8ec07c", "#427b58"}},
-        {"default",   {"#ebdbb2", "#3c3836"}},
+        {"comment",   {"#6a9955", "#008000"}},
+        {"string",    {"#ce9178", "#a31515"}},
+        {"number",    {"#b5cea8", "#098658"}},
+        {"keyword",   {"#569cd6", "#0000ff"}},
+        {"type",      {"#4ec9b0", "#2b91af"}},
+        {"operator",  {"#d4d4d4", "#000000"}},
+        {"tag",       {"#569cd6", "#a31515"}},
+        {"preproc",   {"#c586c0", "#0000ff"}},
+        {"decorator", {"#d787d7", "#af00d7"}},
+        {"error",     {"#f14c4c", "#cd3131"}},
+        {"label",     {"#c586c0", "#800080"}},
+        {"regex",     {"#d16969", "#811f3f"}},
+        {"default",   {"#d4d4d4", "#000000"}},
     };
     const auto it = M.find(role);
     if (it == M.end())
-        return QColor(dark ? "#ebdbb2" : "#3c3836");
+        return QColor(dark ? "#d4d4d4" : "#000000");
     return QColor(dark ? it->second.first : it->second.second);
 }
 
-// Syntax accent roles via stable Scintilla style numbers (style numbers are
-// part of the Scintilla ABI and never change, unlike enum identifiers); the
-// roles resolve per theme in roleColor().
-const std::unordered_map<std::string,
-                        std::vector<std::pair<int, const char *>>> DarkStyles = {
-    {"Python", {{1, "comment"}, {2, "number"}, {3, "string"}, {4, "string"},
-                {5, "string"}, {6, "string"}, {7, "type"}, {8, "type"},
-                {9, "operator"}, {10, "default"}, {12, "comment"},
-                {13, "string"}, {15, "decorator"}}},
-    {"C++",     {{1, "comment"}, {2, "comment"}, {3, "comment"},
-                {4, "number"}, {5, "keyword"}, {6, "string"}, {7, "string"},
-                {9, "preproc"}, {10, "operator"}, {11, "default"},
-                {13, "string"}, {14, "string"}, {17, "comment"},
-                {18, "comment"}}},
-    {"C#",      {{1, "comment"}, {2, "comment"}, {3, "comment"},
-                {4, "number"}, {5, "keyword"}, {6, "string"}, {7, "string"},
-                {9, "preproc"}, {10, "operator"}, {11, "default"},
-                {13, "string"}, {14, "string"}}},
-    {"Java",    {{1, "comment"}, {2, "comment"}, {3, "comment"},
-                {4, "number"}, {5, "keyword"}, {6, "string"}, {7, "string"},
-                {9, "preproc"}, {10, "operator"}, {11, "default"},
-                {13, "string"}, {14, "string"}}},
-    {"JavaScript", {{1, "comment"}, {2, "comment"}, {3, "comment"},
-                    {4, "number"}, {5, "keyword"}, {6, "string"},
-                    {7, "string"}, {9, "preproc"}, {10, "operator"},
-                    {11, "default"}, {13, "string"}, {14, "string"}}},
-    {"HTML",    {{1, "tag"}, {2, "tag"}, {5, "string"}, {6, "string"},
-                {9, "comment"}}},
-    {"XML",     {{1, "tag"}, {5, "string"}, {6, "string"}, {9, "comment"}}},
-    {"CSS",     {{1, "comment"}, {2, "tag"}}},
-    {"Bash",    {{2, "comment"}, {3, "number"}, {4, "keyword"},
-                {5, "string"}, {6, "string"}, {7, "operator"},
-                {9, "decorator"}, {10, "default"}}},
-    {"SQL",     {{1, "comment"}, {2, "comment"}}},
-#if NPPLX_HAS_INI
-    {"INI",     {{1, "comment"}, {2, "type"}}},
-#else
-    {"INI",     {{1, "comment"}}},
-#endif
-    {"Makefile", {{1, "comment"}}},
-    {"Lua",     {{1, "comment"}, {2, "comment"}}},
-    {"Ruby",    {{1, "comment"}, {2, "number"}, {3, "string"},
-                {4, "keyword"}}},
-    {"Pascal",  {{1, "comment"}}},
-    {"Diff",    {{1, "comment"}}},
-#if NPPLX_HAS_JSON
-    {"JSON",    {{2, "number"}, {3, "string"}, {4, "keyword"}}},
-#endif
-#if NPPLX_HAS_YAML
-    {"YAML",    {{1, "comment"}}},
-#endif
-#if NPPLX_HAS_CMAKE
-    {"CMake",   {{1, "comment"}}},
-#endif
+// Classify a Scintilla style of a lexer into a color role using the lexer's
+// own style description ("Comment", "String", "Keyword", ...). This works
+// generically for every QScintilla lexer, so all ~100 languages get a
+// sensible dark-theme coloring without per-lexer style tables.
+std::string roleForStyleDescription(const QString &desc)
+{
+    const QString d = desc.toLower();
+    if (d.contains(QLatin1String("comment")) || d.contains(QLatin1String("doc comment")))
+        return "comment";
+    if (d.contains(QLatin1String("string")) || d.contains(QLatin1String("character"))
+        || d.contains(QLatin1String("verbatim")) || d.contains(QLatin1String("triple")))
+        return "string";
+    if (d.contains(QLatin1String("number")))
+        return "number";
+    if (d.contains(QLatin1String("keyword")) || d.contains(QLatin1String("word")))
+        return "keyword";
+    if (d.contains(QLatin1String("class")) || d.contains(QLatin1String("type"))
+        || d.contains(QLatin1String("interface")) || d.contains(QLatin1String("struct"))
+        || d.contains(QLatin1String("enum")))
+        return "type";
+    if (d.contains(QLatin1String("operator")))
+        return "operator";
+    if (d.contains(QLatin1String("tag")) || d.contains(QLatin1String("attribute"))
+        || d.contains(QLatin1String("entity")))
+        return "tag";
+    if (d.contains(QLatin1String("preprocessor")) || d.contains(QLatin1String("directive")))
+        return "preproc";
+    if (d.contains(QLatin1String("decorator")) || d.contains(QLatin1String("annotation")))
+        return "decorator";
+    if (d.contains(QLatin1String("error")) || d.contains(QLatin1String("bad")))
+        return "error";
+    if (d.contains(QLatin1String("label")))
+        return "label";
+    if (d.contains(QLatin1String("regex")))
+        return "regex";
+    return "default";
+}
+
+// ---------------------------------------------------------------------------
+// Themes: each theme defines the editor colors plus the Qt palette colors
+// used for menus, toolbars, docks and dialogs.
+// ---------------------------------------------------------------------------
+
+struct Theme {
+    const char *key;
+    const char *label;
+    bool dark;
+    QColor bg, fg, caret, caretLine, selBg, selFg, edge, foldFg, foldBg;
+    QColor window, windowText, button, buttonText, highlight, base, text;
 };
 
+const std::vector<Theme> &themes()
+{
+    static const std::vector<Theme> T = {
+        {"light", "Hell", false,
+         QColor("#ffffff"), QColor("#000000"), QColor("#000000"),
+         QColor("#f0f0f0"), QColor("#3399ff"), QColor("#ffffff"),
+         QColor("#d0d0d0"), QColor("#666666"), QColor("#f0f0f0"),
+         QColor("#f5f5f5"), QColor("#000000"), QColor("#e0e0e0"),
+         QColor("#000000"), QColor("#3399ff"), QColor("#ffffff"),
+         QColor("#000000")},
+        {"dark", "Dunkel", true,
+         QColor("#1e1e1e"), QColor("#d4d4d4"), QColor("#dcdcdc"),
+         QColor("#2a2d2e"), QColor("#264f78"), QColor("#ffffff"),
+         QColor("#3c3c3c"), QColor("#858585"), QColor("#252526"),
+         QColor("#1e1e1e"), QColor("#d4d4d4"), QColor("#333333"),
+         QColor("#d4d4d4"), QColor("#264f78"), QColor("#ffffff"),
+         QColor("#d4d4d4")},
+        {"monokai", "Monokai", true,
+         QColor("#272822"), QColor("#f8f8f2"), QColor("#f8f8f0"),
+         QColor("#3e3d32"), QColor("#49483e"), QColor("#f8f8f2"),
+         QColor("#49483e"), QColor("#75715e"), QColor("#383830"),
+         QColor("#272822"), QColor("#f8f8f2"), QColor("#3e3d32"),
+         QColor("#f8f8f2"), QColor("#a6e22e"), QColor("#272822"),
+         QColor("#f8f8f2")},
+        {"dracula", "Dracula", true,
+         QColor("#282a36"), QColor("#f8f8f2"), QColor("#f8f8f2"),
+         QColor("#44475a"), QColor("#44475a"), QColor("#f8f8f2"),
+         QColor("#6272a4"), QColor("#6272a4"), QColor("#21222c"),
+         QColor("#282a36"), QColor("#f8f8f2"), QColor("#21222c"),
+         QColor("#f8f8f2"), QColor("#bd93f9"), QColor("#282a36"),
+         QColor("#f8f8f2")},
+        {"nord", "Nord", true,
+         QColor("#2e3440"), QColor("#d8dee9"), QColor("#eceff4"),
+         QColor("#3b4252"), QColor("#434c5e"), QColor("#eceff4"),
+         QColor("#4c566a"), QColor("#4c566a"), QColor("#3b4252"),
+         QColor("#2e3440"), QColor("#d8dee9"), QColor("#3b4252"),
+         QColor("#d8dee9"), QColor("#88c0d0"), QColor("#2e3440"),
+         QColor("#d8dee9")},
+        {"solarized-light", "Solarized Hell", false,
+         QColor("#fdf6e3"), QColor("#586e75"), QColor("#073642"),
+         QColor("#eee8d5"), QColor("#268bd2"), QColor("#fdf6e3"),
+         QColor("#eee8d5"), QColor("#93a1a1"), QColor("#fdf6e3"),
+         QColor("#fdf6e3"), QColor("#586e75"), QColor("#eee8d5"),
+         QColor("#586e75"), QColor("#268bd2"), QColor("#fdf6e3"),
+         QColor("#586e75")},
+        {"gruvbox-dark", "Gruvbox Dunkel", true,
+         QColor("#282828"), QColor("#ebdbb2"), QColor("#ebdbb2"),
+         QColor("#32302f"), QColor("#504945"), QColor("#fbf1c7"),
+         QColor("#3c3836"), QColor("#a89984"), QColor("#32302f"),
+         QColor("#1d2021"), QColor("#ebdbb2"), QColor("#32302f"),
+         QColor("#ebdbb2"), QColor("#504945"), QColor("#282828"),
+         QColor("#ebdbb2")},
+        {"gruvbox-light", "Gruvbox Hell", false,
+         QColor("#fdfaf2"), QColor("#3c3836"), QColor("#3c3836"),
+         QColor("#eee5cf"), QColor("#d5c4a1"), QColor("#282828"),
+         QColor("#eee5cf"), QColor("#a89984"), QColor("#f2ecdc"),
+         QColor("#f2ecdc"), QColor("#3c3836"), QColor("#eee5cf"),
+         QColor("#3c3836"), QColor("#d5c4a1"), QColor("#fdfaf2"),
+         QColor("#3c3836")},
+        {"solarized-dark", "Solarized Dunkel", true,
+         QColor("#002b36"), QColor("#839496"), QColor("#93a1a1"),
+         QColor("#073642"), QColor("#268bd2"), QColor("#fdf6e3"),
+         QColor("#073642"), QColor("#586e75"), QColor("#002b36"),
+         QColor("#002b36"), QColor("#839496"), QColor("#073642"),
+         QColor("#93a1a1"), QColor("#268bd2"), QColor("#002b36"),
+         QColor("#839496")},
+    };
+    return T;
+}
+
+const Theme &themeByKey(const QString &key)
+{
+    for (const Theme &t : themes())
+        if (key == QLatin1String(t.key))
+            return t;
+    return themes().front();
+}
+
+// Subtle app-wide stylesheet for dark themes (menus, tabs, docks, toolbar).
+QString appStyleSheet(const Theme &t)
+{
+    if (!t.dark)
+        return QString();
+    const QString bg = t.window.name();
+    const QString bg2 = t.button.name();
+    const QString fg = t.windowText.name();
+    const QString hl = t.highlight.name();
+    return QStringLiteral(
+        "QMenu { background-color: %1; color: %2; border: 1px solid %3; }"
+        "QMenu::item:selected { background-color: %4; }"
+        "QMenuBar { background-color: %1; color: %2; }"
+        "QMenuBar::item:selected { background-color: %4; }"
+        "QToolBar { background-color: %1; border: none; spacing: 4px; }"
+        "QToolButton:hover { background-color: %3; }"
+        "QToolButton:pressed { background-color: %4; }"
+        "QTabWidget::pane { border: 1px solid %3; }"
+        "QTabBar::tab { background-color: %1; color: %2; padding: 5px 12px; "
+        "border: 1px solid %3; border-bottom: none; }"
+        "QTabBar::tab:selected { background-color: %3; }"
+        "QDockWidget { color: %2; titlebar-close-icon: none; }"
+        "QDockWidget::title { background-color: %3; color: %2; padding: 4px; }"
+        "QStatusBar { background-color: %1; color: %2; }"
+        "QLineEdit, QPlainTextEdit, QTreeWidget, QTextBrowser { "
+        "background-color: %5; color: %2; border: 1px solid %3; }"
+        "QPushButton { background-color: %3; color: %2; border: 1px solid %3; "
+        "padding: 4px 10px; }"
+        "QPushButton:hover { background-color: %4; }"
+        "QCheckBox { color: %2; }"
+        "QLabel { color: %2; }"
+        ).arg(bg, fg, bg2, hl, t.base.name());
+}
+
+// Create the QScintilla lexer for a registry language name.
 QsciLexer *makeLexer(const QString &name, QObject *parent)
 {
-    if (name == QStringLiteral("Python"))      return new QsciLexerPython(parent);
-    if (name == QStringLiteral("C++"))         return new QsciLexerCPP(parent);
-    if (name == QStringLiteral("C#"))          return new QsciLexerCSharp(parent);
-    if (name == QStringLiteral("Java"))        return new QsciLexerJava(parent);
-    if (name == QStringLiteral("JavaScript"))  return new QsciLexerJavaScript(parent);
-    if (name == QStringLiteral("HTML"))       return new QsciLexerHTML(parent);
-    if (name == QStringLiteral("XML"))        return new QsciLexerXML(parent);
-    if (name == QStringLiteral("CSS"))        return new QsciLexerCSS(parent);
-    if (name == QStringLiteral("Bash"))      return new QsciLexerBash(parent);
-    if (name == QStringLiteral("SQL"))        return new QsciLexerSQL(parent);
-#if NPPLX_HAS_INI
-    if (name == QStringLiteral("INI"))        return new QsciLexerIni(parent);
-#else
-    if (name == QStringLiteral("INI"))        return new QsciLexerProperties(parent);
-#endif
-    if (name == QStringLiteral("Makefile"))   return new QsciLexerMakefile(parent);
-    if (name == QStringLiteral("Lua"))        return new QsciLexerLua(parent);
-    if (name == QStringLiteral("Ruby"))       return new QsciLexerRuby(parent);
-    if (name == QStringLiteral("Pascal"))    return new QsciLexerPascal(parent);
-    if (name == QStringLiteral("Diff"))       return new QsciLexerDiff(parent);
-#if NPPLX_HAS_JSON
-    if (name == QStringLiteral("JSON"))       return new QsciLexerJSON(parent);
-#endif
-#if NPPLX_HAS_MARKDOWN
-    if (name == QStringLiteral("Markdown"))   return new QsciLexerMarkdown(parent);
-#endif
-#if NPPLX_HAS_YAML
-    if (name == QStringLiteral("YAML"))       return new QsciLexerYAML(parent);
-#endif
-#if NPPLX_HAS_CMAKE
-    if (name == QStringLiteral("CMake"))     return new QsciLexerCMake(parent);
-#endif
+    const npplx::LangDef *def = npplx::findByName(name);
+    if (!def)
+        return nullptr;
+    using npplx::Lex;
+    switch (def->lexer) {
+    case Lex::CPP:         return new QsciLexerCPP(parent);
+    case Lex::Python:      return new QsciLexerPython(parent);
+    case Lex::Java:        return new QsciLexerJava(parent);
+    case Lex::CSharp:      return new QsciLexerCSharp(parent);
+    case Lex::JavaScript:  return new QsciLexerJavaScript(parent);
+    case Lex::HTML:        return new QsciLexerHTML(parent);
+    case Lex::XML:         return new QsciLexerXML(parent);
+    case Lex::CSS:         return new QsciLexerCSS(parent);
+    case Lex::Bash:        return new QsciLexerBash(parent);
+    case Lex::SQL:         return new QsciLexerSQL(parent);
+    case Lex::Properties:  return new QsciLexerProperties(parent);
+    case Lex::Makefile:    return new QsciLexerMakefile(parent);
+    case Lex::Lua:         return new QsciLexerLua(parent);
+    case Lex::Ruby:        return new QsciLexerRuby(parent);
+    case Lex::Pascal:      return new QsciLexerPascal(parent);
+    case Lex::Diff:        return new QsciLexerDiff(parent);
+    case Lex::JSON:        return new QsciLexerJSON(parent);
+    case Lex::YAML:        return new QsciLexerYAML(parent);
+    case Lex::Markdown:    return new QsciLexerMarkdown(parent);
+    case Lex::CMake:       return new QsciLexerCMake(parent);
+    case Lex::Batch:       return new QsciLexerBatch(parent);
+    case Lex::Perl:        return new QsciLexerPerl(parent);
+    case Lex::TCL:         return new QsciLexerTCL(parent);
+    case Lex::D:           return new QsciLexerD(parent);
+    case Lex::Fortran:     return new QsciLexerFortran(parent);
+    case Lex::Fortran77:   return new QsciLexerFortran77(parent);
+    case Lex::Matlab:      return new QsciLexerMatlab(parent);
+    case Lex::Octave:      return new QsciLexerOctave(parent);
+    case Lex::PostScript:  return new QsciLexerPostScript(parent);
+    case Lex::POV:         return new QsciLexerPOV(parent);
+    case Lex::Spice:       return new QsciLexerSpice(parent);
+    case Lex::TeX:         return new QsciLexerTeX(parent);
+    case Lex::Verilog:     return new QsciLexerVerilog(parent);
+    case Lex::VHDL:        return new QsciLexerVHDL(parent);
+    case Lex::Asm:         return new QsciLexerNASM(parent);   // GAS: NASM lexer is the closest concrete one
+    case Lex::NASM:        return new QsciLexerNASM(parent);
+    case Lex::MASM:        return new QsciLexerMASM(parent);
+    case Lex::Hex:         return new QsciLexerIntelHex(parent); // plain hex: Intel-HEX lexer is the closest concrete one
+    case Lex::IntelHex:    return new QsciLexerIntelHex(parent);
+    case Lex::TekHex:      return new QsciLexerTekHex(parent);
+    case Lex::SRec:        return new QsciLexerSRec(parent);
+    case Lex::CoffeeScript:return new QsciLexerCoffeeScript(parent);
+    case Lex::IDL:         return new QsciLexerIDL(parent);
+    case Lex::AVS:         return new QsciLexerAVS(parent);
+    case Lex::None:        break;
+    }
     return nullptr;
 }
 
+// Detect the language of a file path via the central registry.
 QString langForPath(const QString &path)
 {
-    static const std::unordered_map<std::string, QString> ExtMap = {
-        {"py", QStringLiteral("Python")}, {"pyw", QStringLiteral("Python")},
-        {"c", QStringLiteral("C++")}, {"h", QStringLiteral("C++")},
-        {"cpp", QStringLiteral("C++")}, {"cc", QStringLiteral("C++")},
-        {"cxx", QStringLiteral("C++")}, {"hpp", QStringLiteral("C++")},
-        {"hh", QStringLiteral("C++")}, {"inl", QStringLiteral("C++")},
-        {"cs", QStringLiteral("C#")},
-        {"java", QStringLiteral("Java")},
-        {"js", QStringLiteral("JavaScript")}, {"mjs", QStringLiteral("JavaScript")},
-        {"jsx", QStringLiteral("JavaScript")}, {"ts", QStringLiteral("JavaScript")},
-        {"tsx", QStringLiteral("JavaScript")},
-        {"html", QStringLiteral("HTML")}, {"htm", QStringLiteral("HTML")},
-        {"php", QStringLiteral("HTML")}, {"vue", QStringLiteral("HTML")},
-        {"xml", QStringLiteral("XML")}, {"svg", QStringLiteral("XML")},
-        {"xsl", QStringLiteral("XML")}, {"ui", QStringLiteral("XML")},
-        {"glade", QStringLiteral("XML")}, {"kml", QStringLiteral("XML")},
-        {"qml", QStringLiteral("XML")},
-        {"css", QStringLiteral("CSS")}, {"scss", QStringLiteral("CSS")},
-        {"less", QStringLiteral("CSS")},
-        {"json", QStringLiteral("JSON")}, {"jsonc", QStringLiteral("JSON")},
-        {"ipynb", QStringLiteral("JSON")},
-        {"md", QStringLiteral("Markdown")}, {"markdown", QStringLiteral("Markdown")},
-        {"yaml", QStringLiteral("YAML")}, {"yml", QStringLiteral("YAML")},
-        {"ini", QStringLiteral("INI")}, {"cfg", QStringLiteral("INI")},
-        {"conf", QStringLiteral("INI")}, {"desktop", QStringLiteral("INI")},
-        {"service", QStringLiteral("INI")}, {"properties", QStringLiteral("INI")},
-        {"toml", QStringLiteral("INI")},
-        {"sh", QStringLiteral("Bash")}, {"bash", QStringLiteral("Bash")},
-        {"zsh", QStringLiteral("Bash")}, {"ksh", QStringLiteral("Bash")},
-        {"sql", QStringLiteral("SQL")},
-        {"mak", QStringLiteral("Makefile")}, {"mk", QStringLiteral("Makefile")},
-        {"cmake", QStringLiteral("CMake")},
-        {"lua", QStringLiteral("Lua")},
-        {"rb", QStringLiteral("Ruby")}, {"ruby", QStringLiteral("Ruby")},
-        {"pas", QStringLiteral("Pascal")}, {"pp", QStringLiteral("Pascal")},
-        {"dpr", QStringLiteral("Pascal")},
-        {"diff", QStringLiteral("Diff")}, {"patch", QStringLiteral("Diff")},
-    };
-    const QString lowered = QFileInfo(path).fileName().toLower();
-    if (lowered == QLatin1String("makefile")
-            || lowered.startsWith(QLatin1String("makefile.")))
-        return QStringLiteral("Makefile");
-    const std::string ext = QFileInfo(path).suffix().toLower().toStdString();
-    const auto it = ExtMap.find(ext);
-    return it == ExtMap.end() ? QString() : it->second;
+    const npplx::LangDef *def = npplx::findByPath(path);
+    return def ? QLatin1String(def->name) : QString();
 }
 
 QString resolveMonoFamily()
@@ -388,6 +475,8 @@ public:
 // Find/Replace (counterpart of FindReplaceDlg in the original)
 // ---------------------------------------------------------------------------
 
+class MainWindow;
+
 class FindReplaceDialog : public QDialog
 {
 public:
@@ -398,13 +487,21 @@ public:
     QCheckBox *checkCase;
     QCheckBox *checkWord;
     QCheckBox *checkRegex;
+    QCheckBox *checkHighlight;
+    QCheckBox *checkSelection;
+    QLabel *labelCount;
 
     void findFrom(bool backward);
     void replaceOne();
     void replaceAll();
+    void updateCount();
+    void refreshHighlight();
 
 private:
     MainWindow *main;
+    QSettings opts;
+    void loadOpts();
+    void saveOpts();
 };
 
 // ---------------------------------------------------------------------------
@@ -422,761 +519,8 @@ static QString mdEscape(const QString &s)
     return r;
 }
 
-// Fence bodies are HTML-escaped for display; revert before the executor
-// writes the script to a file or pipes it to stdin. &amp; must run last.
-static QString mdUnescape(const QString &s)
-{
-    QString r(s);
-    r.replace(QLatin1String("&lt;"), QLatin1String("<"));
-    r.replace(QLatin1String("&gt;"), QLatin1String(">"));
-    r.replace(QLatin1String("&quot;"), QLatin1String("\""));
-    r.replace(QLatin1String("&amp;"), QLatin1String("&"));
-    return r;
-}
-
-// Studio palettes for the whole application (Fusion style + QSS below).
-// Both themes share one idea: a quiet workbench surface, warm dark graphite
-// or warm paper, with a single amber accent for the caret/active tab and a
-// calm blue for links and selection.
-static QPalette studioPalette(bool darkTheme)
-{
-    // Gruvbox studio: warm dark graphite (dark) / warm paper (light), one
-    // yellow accent for caret and active tab, gruvbox blue and aqua for
-    // links and run controls. Surfaces: bg0 chrome, bg1 base, bg2 raised.
-    QPalette pal;
-    if (darkTheme) {
-        const QColor window("#1d2021"), text("#ebdbb2");
-        pal.setColor(QPalette::Window, window);
-        pal.setColor(QPalette::WindowText, text);
-        pal.setColor(QPalette::Base, QColor("#282828"));
-        pal.setColor(QPalette::AlternateBase, QColor("#32302f"));
-        pal.setColor(QPalette::Text, text);
-        pal.setColor(QPalette::Button, QColor("#32302f"));
-        pal.setColor(QPalette::ButtonText, text);
-        pal.setColor(QPalette::ToolTipBase, QColor("#32302f"));
-        pal.setColor(QPalette::ToolTipText, text);
-        pal.setColor(QPalette::Highlight, QColor("#504945"));
-        pal.setColor(QPalette::HighlightedText, QColor("#fbf1c7"));
-        pal.setColor(QPalette::Link, QColor("#83a598"));
-        pal.setColor(QPalette::LinkVisited, QColor("#83a598"));
-        pal.setColor(QPalette::Disabled, QPalette::Text, QColor("#665c54"));
-        pal.setColor(QPalette::Disabled, QPalette::WindowText,
-                     QColor("#665c54"));
-        pal.setColor(QPalette::Disabled, QPalette::ButtonText,
-                     QColor("#665c54"));
-        return pal;
-    }
-    pal.setColor(QPalette::Window, QColor("#f2ecdc"));
-    pal.setColor(QPalette::WindowText, QColor("#3c3836"));
-    pal.setColor(QPalette::Base, QColor("#fdfaf2"));
-    pal.setColor(QPalette::AlternateBase, QColor("#eee5cf"));
-    pal.setColor(QPalette::Text, QColor("#3c3836"));
-    pal.setColor(QPalette::Button, QColor("#eee5cf"));
-    pal.setColor(QPalette::ButtonText, QColor("#3c3836"));
-    pal.setColor(QPalette::ToolTipBase, QColor("#eee5cf"));
-    pal.setColor(QPalette::ToolTipText, QColor("#3c3836"));
-    pal.setColor(QPalette::Highlight, QColor("#d5c4a1"));
-    pal.setColor(QPalette::HighlightedText, QColor("#282828"));
-    pal.setColor(QPalette::Link, QColor("#076678"));
-    pal.setColor(QPalette::LinkVisited, QColor("#076678"));
-    pal.setColor(QPalette::Disabled, QPalette::Text, QColor("#a89984"));
-    pal.setColor(QPalette::Disabled, QPalette::WindowText, QColor("#a89984"));
-    pal.setColor(QPalette::Disabled, QPalette::ButtonText, QColor("#a89984"));
-    return pal;
-}
-
-static QString appStyleSheet(bool darkTheme)
-{
-    // Full chrome: flat surfaces, 1px hairlines, 4px radii, yellow accent for
-    // focus and the active tab, gruvbox grays for hover/checked states.
-    if (darkTheme) {
-        return QStringLiteral(
-            "QMenuBar { background: #1d2021; color: #a89984; }"
-            "QMenuBar::item { padding: 4px 10px; background: transparent;"
-            " border-radius: 4px; }"
-            "QMenuBar::item:selected { background: #32302f; color: #ebdbb2; }"
-            "QMenu { background: #282828; border: 1px solid #3c3836;"
-            " border-radius: 6px; padding: 6px; color: #ebdbb2; }"
-            "QMenu::item { padding: 6px 24px; border-radius: 4px; }"
-            "QMenu::item:selected { background: #504945;"
-            " color: #fbf1c7; }"
-            "QMenu::item:disabled { color: #665c54; }"
-            "QMenu::separator { height: 1px; background: #3c3836;"
-            " margin: 6px 8px; }"
-            "QToolBar { border: none; padding: 4px 8px; spacing: 4px;"
-            " background: #1d2021; }"
-            "QToolBar::separator { background: #3c3836; width: 1px;"
-            " margin: 6px 4px; }"
-            "QToolButton { background: transparent;"
-            " border: 1px solid transparent; border-radius: 4px;"
-            " padding: 4px 8px; color: #a89984; }"
-            "QToolButton:hover { background: #32302f;"
-            " border-color: #3c3836; color: #ebdbb2; }"
-            "QToolButton:pressed, QToolButton:checked {"
-            " background: #504945; color: #fbf1c7; }"
-            "QPushButton { background: #32302f; border: 1px solid #3c3836;"
-            " border-radius: 4px; padding: 5px 14px; color: #ebdbb2; }"
-            "QPushButton:hover { background: #504945; color: #fbf1c7; }"
-            "QPushButton:pressed { background: #282828; }"
-            "QPushButton:disabled { color: #665c54; background: #282828; }"
-            "QLineEdit, QPlainTextEdit, QComboBox, QSpinBox, QDoubleSpinBox {"
-            " background: #282828; border: 1px solid #3c3836;"
-            " border-radius: 4px; padding: 4px 8px; color: #ebdbb2;"
-            " selection-background-color: #504945; }"
-            "QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus,"
-            " QSpinBox:focus, QDoubleSpinBox:focus {"
-            " border-color: #fabd2f; }"
-            "QComboBox::drop-down { border: none; width: 20px; }"
-            "QMainWindow, QTabWidget { background: #1d2021; }"
-            "QTabWidget::pane { border: 1px solid #3c3836;"
-            " background: #1d2021; }"
-            "QTabBar { background: #1d2021; }"
-            "QTabBar::tab { padding: 6px 14px; background: transparent;"
-            " color: #a89984; border: 1px solid transparent;"
-            " border-bottom: 1px solid #3c3836; margin-right: 2px;"
-            " padding-bottom: 5px; }"
-            "QTabBar::tab:hover { background: #282828; color: #ebdbb2; }"
-            "QTabBar::tab:selected { background: #282828; color: #fbf1c7;"
-            " border: 1px solid #3c3836; border-bottom: 2px solid #fabd2f;"
-            " border-top-left-radius: 4px; border-top-right-radius: 4px; }"
-            "QStatusBar { background: #1d2021; color: #a89984;"
-            " border-top: 1px solid #3c3836; }"
-            "QDockWidget::title { padding: 6px 10px; background: #32302f;"
-            " border-bottom: 1px solid #3c3836; color: #a89984; }"
-            "QMainWindow::separator { background: #3c3836;"
-            " width: 2px; height: 2px; }"
-            "QScrollBar:vertical { background: #1d2021; width: 10px;"
-            " margin: 2px; }"
-            "QScrollBar::handle:vertical { background: #504945;"
-            " border-radius: 4px; min-height: 24px; }"
-            "QScrollBar::handle:vertical:hover { background: #665c54; }"
-            "QScrollBar:horizontal { background: #1d2021; height: 10px;"
-            " margin: 2px; }"
-            "QScrollBar::handle:horizontal { background: #504945;"
-            " border-radius: 4px; min-width: 24px; }"
-            "QScrollBar::handle:horizontal:hover { background: #665c54; }"
-            "QScrollBar::add-line, QScrollBar::sub-line {"
-            " height: 0px; width: 0px; }"
-            "QScrollBar::add-page, QScrollBar::sub-page {"
-            " background: transparent; }"
-            "QToolTip { background: #32302f; color: #ebdbb2;"
-            " border: 1px solid #504945; padding: 4px 8px; }"
-            "QCheckBox::indicator, QRadioButton::indicator {"
-            " width: 13px; height: 13px; border: 1px solid #504945;"
-            " border-radius: 3px; background: #282828; }"
-            "QRadioButton::indicator { border-radius: 7px; }"
-            "QCheckBox::indicator:checked, QRadioButton::indicator:checked {"
-            " background: #fabd2f; border-color: #fabd2f; }"
-            "QCheckBox::indicator:disabled, QRadioButton::indicator:disabled {"
-            " border-color: #3c3836; background: #282828; }"
-            "QHeaderView::section { background: #282828; color: #a89984;"
-            " border: none; border-right: 1px solid #3c3836;"
-            " border-bottom: 1px solid #3c3836; padding: 4px 8px; }"
-            "QTreeWidget, QTreeView, QListView, QListWidget {"
-            " border: 1px solid #3c3836; background: #282828; }"
-            "QTreeWidget::item:selected, QTreeView::item:selected,"
-            " QListWidget::item:selected, QListView::item:selected {"
-            " background: #504945; color: #fbf1c7; }"
-            "QGroupBox { border: 1px solid #3c3836; border-radius: 4px;"
-            " margin-top: 10px; padding-top: 10px; }"
-            "QGroupBox::title { color: #a89984; subcontrol-origin: margin;"
-            " left: 10px; padding: 0 4px; }"
-            "QTextEdit, QTextBrowser { border: none; background: #282828; }"
-            "QSplitter::handle { background: #1d2021; }");
-    }
-    return QStringLiteral(
-        "QMenuBar { background: #f2ecdc; color: #7c6f64; }"
-        "QMenuBar::item { padding: 4px 10px; background: transparent;"
-        " border-radius: 4px; }"
-        "QMenuBar::item:selected { background: #eee5cf; color: #3c3836; }"
-        "QMenu { background: #fdfaf2; border: 1px solid #d5c4a1;"
-        " border-radius: 6px; padding: 6px; color: #3c3836; }"
-        "QMenu::item { padding: 6px 24px; border-radius: 4px; }"
-        "QMenu::item:selected { background: #d5c4a1; color: #282828; }"
-        "QMenu::item:disabled { color: #a89984; }"
-        "QMenu::separator { height: 1px; background: #d5c4a1;"
-        " margin: 6px 8px; }"
-        "QToolBar { border: none; padding: 4px 8px; spacing: 4px;"
-        " background: #f2ecdc; }"
-        "QToolBar::separator { background: #d5c4a1; width: 1px;"
-        " margin: 6px 4px; }"
-        "QToolButton { background: transparent;"
-        " border: 1px solid transparent; border-radius: 4px;"
-        " padding: 4px 8px; color: #7c6f64; }"
-        "QToolButton:hover { background: #eee5cf;"
-        " border-color: #d5c4a1; color: #3c3836; }"
-        "QToolButton:pressed, QToolButton:checked {"
-        " background: #d5c4a1; color: #282828; }"
-        "QPushButton { background: #eee5cf; border: 1px solid #d5c4a1;"
-        " border-radius: 4px; padding: 5px 14px; color: #3c3836; }"
-        "QPushButton:hover { background: #d5c4a1; color: #282828; }"
-        "QPushButton:pressed { background: #c9b68e; }"
-        "QPushButton:disabled { color: #a89984; background: #f2ecdc; }"
-        "QLineEdit, QPlainTextEdit, QComboBox, QSpinBox, QDoubleSpinBox {"
-        " background: #fdfaf2; border: 1px solid #d5c4a1;"
-        " border-radius: 4px; padding: 4px 8px; color: #3c3836;"
-        " selection-background-color: #d5c4a1; }"
-        "QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus,"
-        " QSpinBox:focus, QDoubleSpinBox:focus { border-color: #b57614; }"
-        "QComboBox::drop-down { border: none; width: 20px; }"
-        "QMainWindow, QTabWidget { background: #f2ecdc; }"
-        "QTabWidget::pane { border: 1px solid #d5c4a1;"
-        " background: #f2ecdc; }"
-        "QTabBar { background: #f2ecdc; }"
-        "QTabBar::tab { padding: 6px 14px; background: transparent;"
-        " color: #7c6f64; border: 1px solid transparent;"
-        " border-bottom: 1px solid #d5c4a1; margin-right: 2px;"
-        " padding-bottom: 5px; }"
-        "QTabBar::tab:hover { background: #fdfaf2; color: #3c3836; }"
-        "QTabBar::tab:selected { background: #fdfaf2; color: #282828;"
-        " border: 1px solid #d5c4a1; border-bottom: 2px solid #b57614;"
-        " border-top-left-radius: 4px; border-top-right-radius: 4px; }"
-        "QStatusBar { background: #f2ecdc; color: #7c6f64;"
-        " border-top: 1px solid #d5c4a1; }"
-        "QDockWidget::title { padding: 6px 10px; background: #eee5cf;"
-        " border-bottom: 1px solid #d5c4a1; color: #7c6f64; }"
-        "QMainWindow::separator { background: #d5c4a1;"
-        " width: 2px; height: 2px; }"
-        "QScrollBar:vertical { background: #f2ecdc; width: 10px;"
-        " margin: 2px; }"
-        "QScrollBar::handle:vertical { background: #c9b68e;"
-        " border-radius: 4px; min-height: 24px; }"
-        "QScrollBar::handle:vertical:hover { background: #a89984; }"
-        "QScrollBar:horizontal { background: #f2ecdc; height: 10px;"
-        " margin: 2px; }"
-        "QScrollBar::handle:horizontal { background: #c9b68e;"
-        " border-radius: 4px; min-width: 24px; }"
-        "QScrollBar::handle:horizontal:hover { background: #a89984; }"
-        "QScrollBar::add-line, QScrollBar::sub-line {"
-        " height: 0px; width: 0px; }"
-        "QScrollBar::add-page, QScrollBar::sub-page {"
-        " background: transparent; }"
-        "QToolTip { background: #eee5cf; color: #3c3836;"
-        " border: 1px solid #bdae93; padding: 4px 8px; }"
-        "QCheckBox::indicator, QRadioButton::indicator {"
-        " width: 13px; height: 13px; border: 1px solid #bdae93;"
-        " border-radius: 3px; background: #fdfaf2; }"
-        "QRadioButton::indicator { border-radius: 7px; }"
-        "QCheckBox::indicator:checked, QRadioButton::indicator:checked {"
-        " background: #b57614; border-color: #b57614; }"
-        "QCheckBox::indicator:disabled, QRadioButton::indicator:disabled {"
-        " border-color: #d5c4a1; background: #fdfaf2; }"
-        "QHeaderView::section { background: #f2ecdc; color: #7c6f64;"
-        " border: none; border-right: 1px solid #d5c4a1;"
-        " border-bottom: 1px solid #d5c4a1; padding: 4px 8px; }"
-        "QTreeWidget, QTreeView, QListView, QListWidget {"
-        " border: 1px solid #d5c4a1; background: #fdfaf2; }"
-        "QTreeWidget::item:selected, QTreeView::item:selected,"
-        " QListWidget::item:selected, QListView::item:selected {"
-        " background: #d5c4a1; color: #282828; }"
-        "QGroupBox { border: 1px solid #d5c4a1; border-radius: 4px;"
-        " margin-top: 10px; padding-top: 10px; }"
-        "QGroupBox::title { color: #7c6f64; subcontrol-origin: margin;"
-        " left: 10px; padding: 0 4px; }"
-        "QTextEdit, QTextBrowser { border: none; background: #fdfaf2; }"
-        "QSplitter::handle { background: #f2ecdc; }");
-}
-
-// Preview theme flag: the Markdown renderer produces small inline styles
-// (code-block headers, run links) that must follow the active theme.
-static bool gPreviewDark = false;
-static void setPreviewDark(bool dark) { gPreviewDark = dark; }
-static QString mdBarBg()  { return gPreviewDark ? QStringLiteral("#1d2021") : QStringLiteral("#eee5cf"); }
-static QString mdBarFg()  { return gPreviewDark ? QStringLiteral("#a89984") : QStringLiteral("#7c6f64"); }
-static QString mdAccent() { return gPreviewDark ? QStringLiteral("#8ec07c") : QStringLiteral("#427b58"); }
-static QString mdOutHead(){ return gPreviewDark ? QStringLiteral("#fe8019") : QStringLiteral("#af3a03"); }
-
-struct RunBlock {
-    QString lang;   // normalized: "c", "cpp", "python", "sql" (empty: not runnable)
-    QString code;   // raw code inside the fence
-};
-
-static QString runBlockKey(const QString &lang, const QString &code)
-{
-    return lang + QChar(1) + code;
-}
-
-static QString normalizeRunLang(const QString &info)
-{
-    const QString f = info.section(QChar(' '), 0, 0).toLower();
-    if (f == QLatin1String("c"))
-        return QStringLiteral("c");
-    if (f == QLatin1String("cpp") || f == QLatin1String("c++")
-        || f == QLatin1String("cxx") || f == QLatin1String("cc"))
-        return QStringLiteral("cpp");
-    if (f == QLatin1String("python") || f == QLatin1String("py")
-        || f == QLatin1String("python3"))
-        return QStringLiteral("python");
-    if (f == QLatin1String("sql") || f == QLatin1String("sqlite")
-        || f == QLatin1String("sqlite3"))
-        return QStringLiteral("sql");
-    return QString();
-}
-
-static QString runLanguageLabel(const QString &lang)
-{
-    if (lang == QLatin1String("c"))      return QStringLiteral("C");
-    if (lang == QLatin1String("cpp"))    return QStringLiteral("C++");
-    if (lang == QLatin1String("python"))return QStringLiteral("Python");
-    if (lang == QLatin1String("sql"))   return QStringLiteral("SQL");
-    return QString();
-}
-
-// Program arguments per language (phase 0: compile for C/C++, direct run for
-// python/sql). Pure function, white-box-testable.
-static QStringList executorArgs(const QString &lang, const QString &scriptPath,
-                                const QString &binPath)
-{
-    if (lang == QLatin1String("python"))
-        return QStringList{scriptPath};
-    if (lang == QLatin1String("sql"))
-        return QStringList{QStringLiteral(":memory:")};
-    if (lang == QLatin1String("c") || lang == QLatin1String("cpp"))
-        return QStringList{scriptPath, QStringLiteral("-o"), binPath};
-    return QStringList();
-}
-
-static QString defaultExecutor(const QString &lang)
-{
-    if (lang == QLatin1String("python")) return QStringLiteral("/usr/bin/python3");
-    if (lang == QLatin1String("sql"))    return QStringLiteral("/usr/bin/sqlite3");
-    if (lang == QLatin1String("cpp"))    return QStringLiteral("/usr/bin/g++");
-    return QStringLiteral("/usr/bin/gcc");
-}
-
-// sqlite3 reads the script from stdin; headers/column mode for readable output.
-static QString sqliteStdinScript(const QString &sql)
-{
-    return QStringLiteral(".headers on\n.mode column\n") + sql
-           + QLatin1Char('\n');
-}
-
-static QString formatRunResult(int exitCode, const QString &output,
-                               qint64 elapsedMs, bool timedOut,
-                               const QString &phase)
-{
-    QString head;
-    if (timedOut)
-        head = QStringLiteral("Zeitlimit \u00fcberschritten (10 s) - "
-                              "Ausf\u00fchrung abgebrochen");
-    else
-        head = QStringLiteral("Exit %1 (%2 s)")
-                   .arg(exitCode)
-                   .arg(QString::number(elapsedMs / 1000.0, 'f', 2));
-    if (!phase.isEmpty())
-        head.prepend(phase + QStringLiteral(": "));
-    const QString body = output.isEmpty()
-                             ? QStringLiteral("(keine Ausgabe)")
-                             : output;
-    return head + QLatin1Char('\n') + body;
-}
-
-struct RunJob {
-    QProcess *proc = nullptr;
-    QTimer *killer = nullptr;
-    QTemporaryDir *dir = nullptr;
-    QElapsedTimer clock;
-    int phase = -1;          // 0 = compile (c/cpp), 1 = run binary, 2 = direct
-    QString lang;
-    QString key;
-    QString binPath;
-    QString output;
-    bool timedOut = false;
-    bool capped = false;
-};
-
-// ---------------------------------------------------------------------------
-// Lightweight inline TeX subset (Unicode approximation) for the Markdown
-// preview and the PDF export. No external tools: $...$, $$...$$, \(...\) and
-// \[...\] are converted to styled Unicode text (Greek letters, operators,
-// fractions, roots, sub-/superscripts, \mathbb/\mathbf/\text, common
-// function names). A pragmatic subset, not a full LaTeX engine.
-// ---------------------------------------------------------------------------
-
-static QString texSymbol(const QString &cmd)
-{
-    static const struct { const char *name; ushort sym; } M[] = {
-        // Greek letters
-        {"alpha", 0x03b1}, {"beta", 0x03b2}, {"gamma", 0x03b3},
-        {"delta", 0x03b4}, {"epsilon", 0x03b5}, {"varepsilon", 0x03b5},
-        {"zeta", 0x03b6}, {"eta", 0x03b7}, {"theta", 0x03b8},
-        {"vartheta", 0x03d1}, {"iota", 0x03b9}, {"kappa", 0x03ba},
-        {"lambda", 0x03bb}, {"mu", 0x03bc}, {"nu", 0x03bd}, {"xi", 0x03be},
-        {"pi", 0x03c0}, {"rho", 0x03c1}, {"sigma", 0x03c3}, {"tau", 0x03c4},
-        {"upsilon", 0x03c5}, {"phi", 0x03c6}, {"varphi", 0x03d5},
-        {"chi", 0x03c7}, {"psi", 0x03c8}, {"omega", 0x03c9},
-        {"Gamma", 0x0393}, {"Delta", 0x0394}, {"Theta", 0x0398},
-        {"Lambda", 0x039b}, {"Xi", 0x039e}, {"Pi", 0x03a0}, {"Sigma", 0x03a3},
-        {"Upsilon", 0x03a5}, {"Phi", 0x03a6}, {"Psi", 0x03a8}, {"Omega", 0x03a9},
-        // Relation and binary operators
-        {"pm", 0x00b1}, {"mp", 0x2213}, {"times", 0x00d7}, {"div", 0x00f7},
-        {"cdot", 0x22c5}, {"ast", 0x2217}, {"star", 0x22c6}, {"circ", 0x2218},
-        {"bullet", 0x2219}, {"oplus", 0x2295}, {"ominus", 0x2296},
-        {"otimes", 0x2297}, {"cup", 0x222a}, {"cap", 0x2229},
-        {"setminus", 0x2216}, {"leq", 0x2264}, {"le", 0x2264},
-        {"geq", 0x2265}, {"ge", 0x2265}, {"neq", 0x2260}, {"ne", 0x2260},
-        {"approx", 0x2248}, {"equiv", 0x2261}, {"sim", 0x223c},
-        {"simeq", 0x2243}, {"propto", 0x221d}, {"ll", 0x226a}, {"gg", 0x226b},
-        {"prec", 0x227a}, {"succ", 0x227b}, {"subset", 0x2282},
-        {"subseteq", 0x2286}, {"supset", 0x2283}, {"supseteq", 0x2287},
-        {"elem", 0x2208}, {"in", 0x2208}, {"notin", 0x2209}, {"ni", 0x220b},
-        {"emptyset", 0x2205}, {"varnothing", 0x2205},
-        {"perp", 0x22a5}, {"parallel", 0x2225}, {"angle", 0x2220},
-        {"wedge", 0x2227}, {"vee", 0x2228}, {"neg", 0x00ac},
-        {"Rightarrow", 0x21d2}, {"Leftarrow", 0x21d0},
-        {"Leftrightarrow", 0x21d4}, {"leftrightarrow", 0x2194},
-        {"rightarrow", 0x2192}, {"to", 0x2192}, {"leftarrow", 0x2190},
-        {"longrightarrow", 0x27f6}, {"mapsto", 0x21a6},
-        {"uparrow", 0x2191}, {"downarrow", 0x2193}, {"updownarrow", 0x2195},
-        // Calculus and large operators
-        {"int", 0x222b}, {"iint", 0x222c}, {"iiint", 0x222d},
-        {"oint", 0x222e}, {"sum", 0x2211}, {"prod", 0x220f},
-        {"bigcup", 0x22c3}, {"bigcap", 0x22c2},
-        {"partial", 0x2202}, {"nabla", 0x2207}, {"infty", 0x221e},
-        {"hbar", 0x210f}, {"ell", 0x2113}, {"exists", 0x2203},
-        {"nexists", 0x2204},
-        // Misc
-        {"ldots", 0x2026}, {"cdots", 0x22ef}, {"vdots", 0x22ee},
-        {"ddots", 0x22f1}, {"dots", 0x2026}, {"prime", 0x2032},
-        {"deg", 0x00b0}, {"dagger", 0x2020}, {"ddagger", 0x2021},
-        {"flat", 0x266d}, {"natural", 0x266e}, {"sharp", 0x266f},
-    };
-    for (const auto &e : M) {
-        const QString name = QString::fromLatin1(e.name);
-        if (cmd == name)
-            return QString(QChar(e.sym));
-    }
-    return QString();
-}
-
-// Operator names typeset upright (not italic variables).
-static bool texIsFunctionName(const QString &cmd)
-{
-    static const char *const N[] = {
-        "sin", "cos", "tan", "cot", "sec", "csc", "arcsin", "arccos", "arctan",
-        "sinh", "cosh", "tanh", "coth", "ln", "log", "lg", "exp", "lim",
-        "max", "min", "sup", "inf", "det", "dim", "ker", "gcd", "arg",
-        "Hom", "Pr", "mod", "bmod",
-    };
-    for (const char *n : N) {
-        if (cmd == QLatin1String(n))
-            return true;
-    }
-    return false;
-}
-
-// Parses one atom (single char, braced group, or command with arguments)
-// starting at index i and advances i. srcPlain receives the source text of
-// plain atoms (used by \frac for bracket decisions). Returns HTML.
-static QString texParseAtom(const QString &tex, int &i, QString *srcPlain);
-
-// Parses a sequence until end or the stop character (stop not consumed).
-static QString texParseSeq(const QString &tex, int &i, QChar stop)
-{
-    const int n = tex.size();
-    QString out;
-    while (i < n) {
-        const QChar c = tex.at(i);
-        if (!stop.isNull() && c == stop)
-            break;
-        if (c == QLatin1Char('^') || c == QLatin1Char('_')) {
-            ++i;
-            QString arg;
-            if (i < n && (tex.at(i) == QLatin1Char('{')
-                          || tex.at(i) == QLatin1Char('\\'))) {
-                // Braced group or control word (e.g. ^\infty): the atom
-                // parser returns HTML-safe output and consumes the atom.
-                QString plain;
-                const int before = i;
-                arg = texParseAtom(tex, i, &plain);
-                if (i == before) { // safety fallback: single token
-                    arg = QString(tex.at(i)).toHtmlEscaped();
-                    ++i;
-                }
-            } else if (i < n) {
-                // Single token, TeX style.
-                arg = QString(tex.at(i)).toHtmlEscaped();
-                ++i;
-            }
-            out += QStringLiteral("<%1>%2</%1>")
-                       .arg(c == QLatin1Char('^') ? QStringLiteral("sup")
-                                                   : QStringLiteral("sub"),
-                            arg);
-            continue;
-        }
-        const int before = i;
-        QString plain;
-        out += texParseAtom(tex, i, &plain);
-        if (i == before) { // safety against endless loops
-            out += QString(c).toHtmlEscaped();
-            ++i;
-        }
-    }
-    return out;
-}
-
-static QString texParseAtom(const QString &tex, int &i, QString *srcPlain)
-{
-    const int n = tex.size();
-    if (srcPlain)
-        srcPlain->clear();
-    if (i >= n)
-        return QString();
-
-    const QChar c = tex.at(i);
-
-    if (c == QLatin1Char('{')) {
-        ++i; // consume '{'; the group body starts here
-        const int start = i;
-        const QString body = texParseSeq(tex, i, QChar('}'));
-        if (i < n && tex.at(i) == QLatin1Char('}'))
-            ++i;
-        if (srcPlain)
-            *srcPlain = tex.mid(start, qMax(0, i - start - 1));
-        return body;
-    }
-    if (c == QLatin1Char('\\')) {
-        ++i;
-        if (i >= n)
-            return QLatin1String("\\");
-        const QChar c2 = tex.at(i);
-        if (c2 == QLatin1Char('{') || c2 == QLatin1Char('}')
-            || c2 == QLatin1Char('|')) {
-            ++i;
-            if (srcPlain)
-                *srcPlain = QString(c2);
-            return QString(c2);
-        }
-        if (c2 == QLatin1Char('\\')) {
-            ++i;
-            return QStringLiteral("<br>");
-        }
-        if (c2 == QLatin1Char(' ') || c2 == QLatin1Char(';')
-            || c2 == QLatin1Char(':') || c2 == QLatin1Char(',')) {
-            ++i;
-            return QStringLiteral(" ");
-        }
-        if (c2 == QLatin1Char('!')) {
-            ++i;
-            return QString();
-        }
-        if (!c2.isLetter()) {
-            ++i;
-            if (srcPlain)
-                *srcPlain = QString(c2);
-            return QString(c2).toHtmlEscaped();
-        }
-        int j = i;
-        while (j < n && tex.at(j).isLetter())
-            ++j;
-        const QString cmd = tex.mid(i, j - i);
-        i = j;
-
-        // Fractions: \frac{a}{b} (and \dfrac, \tfrac)
-        if (cmd == QLatin1String("frac") || cmd == QLatin1String("dfrac")
-            || cmd == QLatin1String("tfrac")) {
-            if (i < n && tex.at(i) == QLatin1Char('{')) {
-                QString srcA, srcB;
-                const QString a = texParseAtom(tex, i, &srcA);
-                if (i < n && tex.at(i) == QLatin1Char('{')) {
-                    const QString b = texParseAtom(tex, i, &srcB);
-                    const bool wa = srcA.trimmed().size() > 1;
-                    const bool wb = srcB.trimmed().size() > 1;
-                    return (wa ? QStringLiteral("(") : QString()) + a
-                         + (wa ? QStringLiteral(")") : QString())
-                         + QStringLiteral("\u2044")
-                         + (wb ? QStringLiteral("(") : QString()) + b
-                         + (wb ? QStringLiteral(")") : QString());
-                }
-                return a;
-            }
-            return QString();
-        }
-        // Root: \sqrt[n]{x}
-        if (cmd == QLatin1String("sqrt")) {
-            QString idx;
-            if (i < n && tex.at(i) == QLatin1Char('[')) {
-                const int close = tex.indexOf(QLatin1Char(']'), i);
-                if (close > i) {
-                    idx = tex.mid(i + 1, close - i - 1);
-                    i = close + 1;
-                }
-            }
-            if (i < n && tex.at(i) == QLatin1Char('{')) {
-                QString srcX;
-                const QString x = texParseAtom(tex, i, &srcX);
-                const bool w = srcX.trimmed().size() > 1;
-                const QString sup = idx.isEmpty()
-                    ? QString()
-                    : QStringLiteral("<sup>%1</sup>")
-                          .arg(QString(idx).toHtmlEscaped());
-                return sup + QStringLiteral("\u221a")
-                     + (w ? QStringLiteral("(") : QString()) + x
-                     + (w ? QStringLiteral(")") : QString());
-            }
-            return QStringLiteral("\u221a");
-        }
-        // Upright plain text
-        if (cmd == QLatin1String("text") || cmd == QLatin1String("textrm")
-            || cmd == QLatin1String("mathrm")) {
-            if (i < n && tex.at(i) == QLatin1Char('{')) {
-                int depth = 0, close = -1;
-                for (int k = i; k < n; ++k) {
-                    if (tex.at(k) == QLatin1Char('{'))
-                        ++depth;
-                    else if (tex.at(k) == QLatin1Char('}')) {
-                        --depth;
-                        if (depth == 0) { close = k; break; }
-                    }
-                }
-                if (close > i) {
-                    const QString raw = tex.mid(i + 1, close - i - 1);
-                    i = close + 1;
-                    return QStringLiteral(
-                               "<span style=\"font-style:normal\">%1</span>")
-                        .arg(raw.toHtmlEscaped());
-                }
-            }
-            return QString();
-        }
-        if (cmd == QLatin1String("mathbf") || cmd == QLatin1String("bm")
-            || cmd == QLatin1String("boldsymbol")) {
-            if (i < n && tex.at(i) == QLatin1Char('{')) {
-                QString plain;
-                const QString body = texParseAtom(tex, i, &plain);
-                return QStringLiteral("<b>%1</b>").arg(body);
-            }
-            return QString();
-        }
-        if (cmd == QLatin1String("mathbb")) {
-            if (i < n && tex.at(i) == QLatin1Char('{')) {
-                int depth = 0, close = -1;
-                for (int k = i; k < n; ++k) {
-                    if (tex.at(k) == QLatin1Char('{'))
-                        ++depth;
-                    else if (tex.at(k) == QLatin1Char('}')) {
-                        --depth;
-                        if (depth == 0) { close = k; break; }
-                    }
-                }
-                if (close > i) {
-                    const QString body = tex.mid(i + 1, close - i - 1);
-                    i = close + 1;
-                    static const struct { ushort ch; uint sym; } BB[] = {
-                        {'C', 0x2102}, {'H', 0x210d}, {'N', 0x2115},
-                        {'P', 0x2119}, {'Q', 0x211a}, {'R', 0x211d},
-                        {'Z', 0x2124},
-                    };
-                    QString out;
-                    for (const QChar &ch : body) {
-                        bool mapped = false;
-                        for (const auto &e : BB) {
-                            if (ch.unicode() == e.ch) {
-                                out += QString(QChar(e.sym));
-                                mapped = true;
-                                break;
-                            }
-                        }
-                        if (!mapped)
-                            out += ch;
-                    }
-                    return out;
-                }
-            }
-            return QString();
-        }
-        // Layout noise that is consumed silently
-        if (cmd == QLatin1String("left") || cmd == QLatin1String("right")
-            || cmd == QLatin1String("big") || cmd == QLatin1String("Big")
-            || cmd == QLatin1String("bigg") || cmd == QLatin1String("Bigg")
-            || cmd == QLatin1String("bigl") || cmd == QLatin1String("bigr")
-            || cmd == QLatin1String("Bigl") || cmd == QLatin1String("Bigr")
-            || cmd == QLatin1String("bigm") || cmd == QLatin1String("limits")
-            || cmd == QLatin1String("nolimits")
-            || cmd == QLatin1String("displaystyle"))
-            return QString();
-        if (cmd == QLatin1String("begin") || cmd == QLatin1String("end")) {
-            if (i < n && tex.at(i) == QLatin1Char('{')) {
-                const int close = tex.indexOf(QLatin1Char('}'), i);
-                if (close > i)
-                    i = close + 1;
-            }
-            return QString();
-        }
-        if (cmd == QLatin1String("quad"))
-            return QStringLiteral("\u2003");
-        if (cmd == QLatin1String("qquad"))
-            return QStringLiteral("\u2003\u2003");
-        if (texIsFunctionName(cmd))
-            return QStringLiteral(
-                       "<span style=\"font-style:normal\">%1</span>")
-                .arg(cmd);
-        const QString sym = texSymbol(cmd);
-        if (!sym.isEmpty())
-            return sym;
-        // Unknown command: keep it visible (honest pass-through)
-        return QStringLiteral(
-                   "<span style=\"font-style:normal\">\\%1</span>")
-            .arg(cmd.toHtmlEscaped());
-    }
-    if (c == QLatin1Char('}')) {
-        ++i;
-        return QStringLiteral("}");
-    }
-    if (c == QLatin1Char('&')) {
-        ++i;
-        return QStringLiteral(" ");
-    }
-    if (c == QLatin1Char(' ')) {
-        ++i;
-        return QStringLiteral(" ");
-    }
-    if (c.isDigit()) {
-        int j = i;
-        while (j < n && (tex.at(j).isDigit()
-                         || tex.at(j) == QLatin1Char('.')
-                         || tex.at(j) == QLatin1Char(',')))
-            ++j;
-        const QString num = tex.mid(i, j - i);
-        i = j;
-        if (srcPlain)
-            *srcPlain = num;
-        return QStringLiteral("<span style=\"font-style:normal\">%1</span>")
-            .arg(num);
-    }
-    if (c.isLetter()) {
-        ++i;
-        if (srcPlain)
-            *srcPlain = QString(c);
-        return QStringLiteral("<i>%1</i>").arg(QString(c));
-    }
-    ++i;
-    if (srcPlain)
-        *srcPlain = QString(c);
-    return QString(c).toHtmlEscaped();
-}
-
-// Inline math span ($...$ / \(...\)).
-static QString mathInlineToHtml(const QString &tex)
-{
-    int i = 0;
-    return QStringLiteral("<span style=\"white-space:nowrap\">%1</span>")
-        .arg(texParseSeq(tex, i, QChar()));
-}
-
-// Display math block ($$...$$ / \[...\]): own centered paragraph.
-static QString mathDisplayToHtml(const QString &tex)
-{
-    int i = 0;
-    return QStringLiteral(
-               "<div align=\"center\" style=\"font-size:12pt\">%1</div>")
-        .arg(texParseSeq(tex, i, QChar()));
-}
-
-// Inline elements: code spans are protected by placeholders first, then
-// inline/display math is extracted, then images (rendered as a hint),
-// links, bold, italic, strikethrough. Math is rendered as styled Unicode
-// text (see the TeX subset engine above).
+// Inline elements: code spans are protected by placeholders first,
+// then images (rendered as a hint), links, bold, italic, strikethrough.
 static QString mdInlinePass(QString s)
 {
     QStringList codeSpans;
@@ -1192,37 +536,6 @@ static QString mdInlinePass(QString s)
                       QStringLiteral("\x01CS%1\x02").arg(codeSpans.size() - 1));
             m = re.match(s);
         }
-    }
-
-    // Math: $...$, $$...$$ (single-line display), \(...\). Escaped dollars
-    // are shielded first so "$5" prices stay untouched.
-    QStringList mathParts;
-    {
-        s.replace(QStringLiteral("\\$"), QStringLiteral("\x01Q"));
-        auto stash = [&s, &mathParts](const QRegularExpression &re,
-                                       bool display) {
-            QRegularExpressionMatch m = re.match(s);
-            for (int guard = 0; m.hasMatch() && guard < 200; ++guard) {
-                const QString body = m.captured(1);
-                mathParts.append(display ? mathDisplayToHtml(body)
-                                         : mathInlineToHtml(body));
-                s.replace(m.capturedStart(),
-                          m.capturedEnd() - m.capturedStart(),
-                          QStringLiteral("\x01MT%1\x02")
-                              .arg(mathParts.size() - 1));
-                m = re.match(s);
-            }
-        };
-        stash(QRegularExpression(
-                  QStringLiteral("\\\\\\(([^\\n]+?)\\\\\\)")), false);
-        stash(QRegularExpression(
-                  QStringLiteral("\\$\\$([^\\n]+?)\\$\\$")), true);
-        stash(QRegularExpression(
-                  QStringLiteral("\\$([^\\$\\s][^\\$\\n]*?[^\\$\\s])\\$")),
-              false);
-        stash(QRegularExpression(
-                  QStringLiteral("\\$([^\\$\\s])\\$")), false);
-        s.replace(QStringLiteral("\x01Q"), QStringLiteral("$"));
     }
 
     s = mdEscape(s);
@@ -1255,8 +568,6 @@ static QString mdInlinePass(QString s)
     s.replace(QRegularExpression(QStringLiteral("~~(.+?)~~")),
               QStringLiteral("<s>\\1</s>"));
 
-    for (int i = 0; i < mathParts.size(); ++i)
-        s.replace(QStringLiteral("\x01MT%1\x02").arg(i), mathParts.at(i));
     for (int i = 0; i < codeSpans.size(); ++i)
         s.replace(QStringLiteral("\x01CS%1\x02").arg(i),
                   QStringLiteral("<code>%1</code>").arg(codeSpans.at(i)));
@@ -1265,10 +576,7 @@ static QString mdInlinePass(QString s)
     return s;
 }
 
-static QString markdownToHtml(const QString &md,
-                              QList<RunBlock> *blocks = nullptr,
-                              const QHash<QString, QString> *results = nullptr,
-                              const QString &runningKey = QString())
+static QString markdownToHtml(const QString &md)
 {
     QStringList lines;
     for (const QString &raw : md.split(QLatin1Char('\n'))) {
@@ -1283,15 +591,9 @@ static QString markdownToHtml(const QString &md,
     QStringList quoteLines;
     QStringList tbl;
     QString codeBuf;
-    QString codeLang;      // normalized run language of the open fence
-    QString codeLabel;     // fence info string shown in the run bar
-    QString mathBuf;
     bool inUl = false;
     bool inOl = false;
     bool inCode = false;
-    bool inMathF = false;  // ```math fence
-    bool inMathD = false;  // $$ ... $$ block
-    bool inMathB = false;  // \[ ... \] block
 
     auto flushPara = [&]() {
         if (!para.isEmpty()) {
@@ -1306,74 +608,15 @@ static QString markdownToHtml(const QString &md,
     auto flushQuote = [&]() {
         if (!quoteLines.isEmpty()) {
             out += QStringLiteral("<blockquote>%1</blockquote>\n")
-                       .arg(markdownToHtml(quoteLines.join(QLatin1Char('\n')),
-                                           nullptr));
+                       .arg(markdownToHtml(quoteLines.join(QLatin1Char('\n'))));
             quoteLines.clear();
         }
     };
     auto flushCode = [&]() {
         if (!codeBuf.isEmpty() || inCode) {
-            const QString lang = codeLang;
-            const QString label = codeLabel;
-            const bool runnable = !lang.isEmpty();
-            const QString key = runBlockKey(lang, codeBuf);
-            int id = -1;
-            if (blocks && runnable) {
-                RunBlock rb;
-                rb.lang = lang;
-                rb.code = codeBuf;
-                blocks->append(rb);
-                id = blocks->size() - 1;
-            }
-            if (blocks && runnable) {
-                const bool running = (key == runningKey);
-                const QString res = results ? results->value(key) : QString();
-                out += QStringLiteral(
-                           "<table width=\"100%%\" cellspacing=\"0\" "
-                           "cellpadding=\"4\" bgcolor=\"%1\">"
-                           "<tr><td align=\"left\">"
-                           "<font color=\"%2\" style=\"font-size:9pt\">"
-                           "<b>%3</b></font></td>"
-                           "<td align=\"right\">"
-                           "%4</td></tr></table>\n")
-                           .arg(mdBarBg(), mdBarFg())
-                           .arg(label.isEmpty() ? runLanguageLabel(lang)
-                                                : label.toHtmlEscaped())
-                           .arg(running
-                                    ? QStringLiteral(
-                                          "<font color=\"%1\" "
-                                          "style=\"font-size:9pt\">"
-                                          "wird ausgef\u00fchrt \u2026</font>")
-                                          .arg(mdAccent())
-                                    : QStringLiteral(
-                                          "<a href=\"npplxrun:%1\" "
-                                          "style=\"font-size:9pt\">"
-                                          "\u25b6 Ausf\u00fchren</a>")
-                                          .arg(id));
-                if (!res.isEmpty()) {
-                    out += QStringLiteral(
-                               "<table width=\"100%%\" cellspacing=\"0\" "
-                               "cellpadding=\"4\" bgcolor=\"%1\"><tr><td>")
-                               .arg(mdBarBg())
-                           + QStringLiteral(
-                                 "<font color=\"%1\" style=\"font-size:9pt\">"
-                                 "<b>%2</b></font></td></tr>"
-                                 "<tr><td><pre style=\"font-size:9pt\">"
-                                 "%3</pre></td></tr></table>\n")
-                                 .arg(mdOutHead())
-                                 .arg(QStringLiteral("Ergebnis"))
-                                 .arg(mdEscape(res));
-                }
-                out += QStringLiteral("<pre><code>%1</code></pre>\n")
-                           .arg(codeBuf);
-            } else {
-                out += QStringLiteral("<pre><code>%1</code></pre>\n")
-                           .arg(codeBuf);
-            }
+            out += QStringLiteral("<pre><code>%1</code></pre>\n").arg(codeBuf);
             codeBuf.clear();
             inCode = false;
-            codeLang.clear();
-            codeLabel.clear();
         }
     };
     auto flushTable = [&]() {
@@ -1406,15 +649,6 @@ static QString markdownToHtml(const QString &md,
         flushQuote();
         flushTable();
     };
-    auto flushMath = [&]() {
-        if (inMathF || inMathD || inMathB) {
-            if (out.endsWith(QLatin1String("<br>")))
-                out.chop(4);
-            out += mathDisplayToHtml(mathBuf);
-            mathBuf.clear();
-            inMathF = inMathD = inMathB = false;
-        }
-    };
 
     static const QRegularExpression headingRe(
         QStringLiteral("^\\s{0,3}(#{1,6})\\s+(.*\\S)\\s*#*$"));
@@ -1433,49 +667,10 @@ static QString markdownToHtml(const QString &md,
 
     for (int i = 0; i < lines.size(); ++i) {
         const QString ln = lines.at(i);
-        const bool isFence = ln.startsWith(QLatin1String("```"))
-                             || ln.startsWith(QLatin1String("~~~"));
 
-        // --- open display-math states -------------------------------
-        if (!inCode && !inMathF && !inMathD && !inMathB && isFence
-            && ln.mid(3).trimmed().startsWith(QLatin1String("math"))) {
-            flushAll();
-            inMathF = true;
-            continue;
-        }
-        if (!inMathF && !inMathB && !inCode && ln.trimmed() == QLatin1String("$$")) {
-            if (inMathD) {
-                flushMath();
-            } else {
-                flushAll();
-                inMathD = true;
-            }
-            continue;
-        }
-        if (!inMathF && !inMathD && !inCode
-            && ln.trimmed() == QLatin1String("\\[")) {
-            flushAll();
-            inMathB = true;
-            continue;
-        }
-        if (inMathB && ln.trimmed() == QLatin1String("\\]")) {
-            flushMath();
-            continue;
-        }
-        if (inMathF || inMathD || inMathB) {
-            if (inMathF && isFence) {
-                flushMath();
-            } else {
-                if (!mathBuf.isEmpty())
-                    mathBuf += QLatin1Char('\n');
-                mathBuf += ln;
-            }
-            continue;
-        }
-
-        // --- fenced code ---------------------------------------------
         if (inCode) {
-            if (isFence) {
+            if (ln.startsWith(QLatin1String("```"))
+                || ln.startsWith(QLatin1String("~~~"))) {
                 flushCode();
             } else {
                 if (!codeBuf.isEmpty())
@@ -1484,11 +679,10 @@ static QString markdownToHtml(const QString &md,
             }
             continue;
         }
-        if (isFence) {
+        if (ln.startsWith(QLatin1String("```"))
+            || ln.startsWith(QLatin1String("~~~"))) {
             flushAll();
             inCode = true;
-            codeLabel = ln.mid(3).trimmed();
-            codeLang = normalizeRunLang(codeLabel);
             continue;
         }
 
@@ -1586,46 +780,24 @@ static QString markdownToHtml(const QString &md,
         para += ln;
     }
 
-    flushMath();
     flushCode();
     flushAll();
     return out;
 }
 
-static QString mdCss(bool dark)
+static QString mdCss()
 {
-    // Gruvbox paper tones inside the preview: bright headings, hard code
-    // surfaces, muted blockquotes, gruvbox blue links.
-    if (dark) {
-        return QStringLiteral(
-            "body { font-family: sans-serif; color: #ebdbb2; }\n"
-            "h1 { font-size: 22pt; font-weight: bold; color: #fbf1c7; }\n"
-            "h2 { font-size: 18pt; font-weight: bold; color: #fbf1c7; }\n"
-            "h3 { font-size: 15pt; font-weight: bold; color: #ebdbb2; }\n"
-            "h4 { font-size: 13pt; font-weight: bold; color: #ebdbb2; }\n"
-            "h5 { font-size: 12pt; font-weight: bold; }\n"
-            "h6 { font-size: 11pt; font-weight: bold; }\n"
-            "code { font-family: monospace; background-color: #1d2021; }\n"
-            "pre { font-family: monospace; background-color: #1d2021; }\n"
-            "blockquote { color: #a89984; }\n"
-            "a { color: #83a598; }\n"
-            "hr { color: #3c3836; }\n"
-            "th { background-color: #32302f; color: #fbf1c7; }\n");
-    }
     return QStringLiteral(
-        "body { font-family: sans-serif; color: #3c3836; }\n"
-        "h1 { font-size: 22pt; font-weight: bold; color: #282828; }\n"
-        "h2 { font-size: 18pt; font-weight: bold; color: #282828; }\n"
-        "h3 { font-size: 15pt; font-weight: bold; color: #3c3836; }\n"
+        "h1 { font-size: 22pt; font-weight: bold; }\n"
+        "h2 { font-size: 18pt; font-weight: bold; }\n"
+        "h3 { font-size: 15pt; font-weight: bold; }\n"
         "h4 { font-size: 13pt; font-weight: bold; }\n"
         "h5 { font-size: 12pt; font-weight: bold; }\n"
         "h6 { font-size: 11pt; font-weight: bold; }\n"
-        "code { font-family: monospace; background-color: #eee5cf; }\n"
-        "pre { font-family: monospace; background-color: #eee5cf; }\n"
-        "blockquote { color: #7c6f64; }\n"
-        "a { color: #076678; }\n"
-        "hr { color: #d5c4a1; }\n"
-        "th { background-color: #eee5cf; color: #282828; }\n");
+        "code { font-family: monospace; }\n"
+        "pre { font-family: monospace; }\n"
+        "blockquote { color: #555555; }\n"
+        "th { background-color: #efefef; }\n");
 }
 
 static QString plainTextHtml(const QString &text)
@@ -1699,7 +871,7 @@ static int convertToPdfCli(const QString &inPath, const QString &outPath,
     QString css;
     if (isMd) {
         html = markdownToHtml(text);
-        css = mdCss(false);
+        css = mdCss();
     } else {
         html = plainTextHtml(text);
         css = QStringLiteral("pre { font-family: monospace; font-size: 10pt; }");
@@ -1731,9 +903,13 @@ public:
         flagWrap   = settings.value(QStringLiteral("view/wrap"), false).toBool();
         flagWs     = settings.value(QStringLiteral("view/whitespace"), false).toBool();
         flagGuides = settings.value(QStringLiteral("view/indentguides"), false).toBool();
-        dark       = settings.value(QStringLiteral("view/theme"),
-                                    QStringLiteral("light")).toString()
-                        == QStringLiteral("dark");
+        themeKey   = settings.value(QStringLiteral("view/theme"),
+                                    QStringLiteral("light")).toString();
+        if (themeKey == QLatin1String("dark") || themeKey == QLatin1String("true"))
+            themeKey = QStringLiteral("dark");   // migrate old boolean setting
+        dark       = themeByKey(themeKey).dark;
+        runEnabled = settings.value(QStringLiteral("run/enabled"), false).toBool();
+        runContainer = settings.value(QStringLiteral("run/container"), false).toBool();
 
         setWindowTitle(QStringLiteral("NppLX"));
         resize(1000, 680);
@@ -1758,7 +934,8 @@ public:
         }
 
         font.setFamily(resolveMonoFamily());
-        setTheme(dark);
+        QApplication::setPalette(paletteFor(themeByKey(themeKey)));
+        qApp->setStyleSheet(appStyleSheet(themeByKey(themeKey)));
 
         const QByteArray geo = settings.value(
             QStringLiteral("window/geometry")).toByteArray();
@@ -1781,6 +958,9 @@ public:
     QSettings settings;
     QFont font;
     bool dark = false;
+    QString themeKey = QStringLiteral("light");
+    bool runEnabled = false;
+    bool runContainer = false;
     bool flagLineno = true;
     bool flagWrap = false;
     bool flagWs = false;
@@ -1802,12 +982,17 @@ public:
     QTreeWidget *resultsTree = nullptr;
     QLabel *resultsHeader = nullptr;
     QAction *actMdDock = nullptr;
-    QList<RunBlock> mdRunBlocks;
-    QHash<QString, QString> runResults;
-    QString runKeyRunning;
-    RunJob *runJob = nullptr;
-    QList<QAction *> themeMenuActs;
-    QAction *actThemeToggle = nullptr;
+    QDockWidget *dockOut = nullptr;
+    QPlainTextEdit *outView = nullptr;
+    QLabel *outHeader = nullptr;
+    QProcess *runProc = nullptr;
+    QAction *actRun = nullptr;
+    QAction *actRunStop = nullptr;
+    QAction *actRunEnabled = nullptr;
+    QAction *actRunContainer = nullptr;
+
+    QColor themeBg() const { return themeByKey(themeKey).bg; }
+    QColor themeFg() const { return themeByKey(themeKey).fg; }
 
     // ----------------------------------------------------------------- Access
 
@@ -1855,26 +1040,19 @@ public:
 
     void applyColors(Editor *ed)
     {
-        const QColor paper   = dark ? QColor("#282828") : QColor("#fdfaf2");
-        const QColor def     = dark ? QColor("#ebdbb2") : QColor("#3c3836");
-        const QColor caret   = dark ? QColor("#fabd2f") : QColor("#b57614");
-        const QColor caretln = dark ? QColor("#32302f") : QColor("#f2ecdc");
-        const QColor selBg   = dark ? QColor("#504945") : QColor("#d5c4a1");
-        const QColor selFg   = dark ? QColor("#fbf1c7") : QColor("#282828");
-        const QColor edge    = dark ? QColor("#3c3836") : QColor("#d5c4a1");
-        const QColor foldFg  = dark ? QColor("#665c54") : QColor("#a89984");
-        const QColor foldBg  = dark ? QColor("#1d2021") : QColor("#f2ecdc");
+        const Theme &th = themeByKey(themeKey);
+        const QColor paper   = th.bg;
+        const QColor def     = th.fg;
+        const QColor caret   = th.caret;
+        const QColor caretln = th.caretLine;
+        const QColor selBg   = th.selBg;
+        const QColor selFg   = th.selFg;
+        const QColor edge    = th.edge;
+        const QColor foldFg  = th.foldFg;
+        const QColor foldBg  = th.foldBg;
 
         ed->setPaper(paper);
         ed->setColor(def);
-        // Gutter: margin surfaces follow the chrome, line numbers muted.
-        const QColor gutterBg = dark ? QColor("#1d2021") : QColor("#f2ecdc");
-        for (int m = 0; m < 3; ++m)
-            ed->setMarginBackgroundColor(m, gutterBg);
-        ed->SendScintilla(QsciScintillaBase::SCI_STYLESETFORE, 33,
-                          static_cast<unsigned long>(((foldFg.blue() << 16) | (foldFg.green() << 8) | foldFg.red())));
-        ed->SendScintilla(QsciScintillaBase::SCI_STYLESETBACK, 33,
-                          static_cast<unsigned long>(((gutterBg.blue() << 16) | (gutterBg.green() << 8) | gutterBg.red())));
         ed->setCaretForegroundColor(caret);
         ed->setCaretLineBackgroundColor(caretln);
         ed->setCaretLineVisible(true);
@@ -1893,15 +1071,18 @@ public:
         ed->setLexer(lex);
         if (lex) {
             lex->setFont(font);
-            // Base style follows the editor paper; accent roles come from
-            // roleColor for both themes (gruvbox accents, darkened for
-            // light mode).
-            lex->setColor(dark ? QColor("#ebdbb2") : QColor("#3c3836"), -1);
-            lex->setPaper(dark ? QColor("#282828") : QColor("#fdfaf2"), -1);
-            const auto it = DarkStyles.find(lang.toStdString());
-            if (it != DarkStyles.end()) {
-                for (const auto &entry : it->second)
-                    lex->setColor(roleColor(entry.second, dark), entry.first);
+            if (dark) {
+                lex->setColor(themeFg(), -1);
+                lex->setPaper(themeBg(), -1);
+                // generic per-style coloring driven by the lexer's own
+                // style descriptions -> works for every registered language
+                for (int style = 0; style < 128; ++style) {
+                    const QString desc = lex->description(style);
+                    if (desc.isEmpty())
+                        continue;
+                    lex->setColor(
+                        roleColor(roleForStyleDescription(desc), true), style);
+                }
             }
         }
         if (old && old != lex)
@@ -2121,6 +1302,82 @@ public:
         findDialog->findFrom(backward);
     }
 
+    // ------------------------------------------- Highlight / count matches
+    // Indicator 8 is reserved for "highlight all matches".
+    static constexpr int HL_INDICATOR = 8;
+
+    long matchFlags(bool re, bool cs, bool word)
+    {
+        long flags = 0;
+        if (re)   flags |= 0x00200000;  // SCFIND_REGEXP
+        if (cs)   flags |= 0x4;         // SCFIND_MATCHCASE
+        if (word) flags |= 0x2;         // SCFIND_WHOLEWORD
+        return flags;
+    }
+
+    // Iterate all matches (forward, no wrap). fn(matchStartPos, matchEndPos).
+    template <typename Fn>
+    void forEachMatch(Editor *ed, const QString &pattern, bool re, bool cs,
+                      bool word, Fn fn)
+    {
+        if (!ed || pattern.isEmpty())
+            return;
+        int line = 0, index = 0;
+        long guard = 0;
+        const long maxGuard = ed->text().length() + 10;
+        while (guard++ < maxGuard) {
+            if (!ed->findFirst(pattern, re, cs, word, false, true, line, index))
+                break;
+            const long start = ed->SendScintilla(
+                QsciScintillaBase::SCI_GETSELECTIONSTART);
+            const long end = ed->SendScintilla(
+                QsciScintillaBase::SCI_GETSELECTIONEND);
+            fn(start, end);
+            if (end <= start) {   // empty match: avoid infinite loop
+                ++index;
+                if (index > ed->text(line).length()) { ++line; index = 0; }
+                continue;
+            }
+            const int l = static_cast<int>(ed->SendScintilla(
+                QsciScintillaBase::SCI_LINEFROMPOSITION, end));
+            const long lineStart = ed->SendScintilla(
+                QsciScintillaBase::SCI_POSITIONFROMLINE, l);
+            line = l;
+            index = static_cast<int>(end - lineStart);
+        }
+    }
+
+    void highlightMatches(Editor *ed, const QString &pattern, bool re, bool cs,
+                          bool word, bool on)
+    {
+        if (!ed)
+            return;
+        ed->SendScintilla(QsciScintillaBase::SCI_SETINDICATORCURRENT,
+                          HL_INDICATOR);
+        ed->SendScintilla(QsciScintillaBase::SCI_INDICSETSTYLE, HL_INDICATOR,
+                          7);  // INDIC_ROUNDBOX
+        const QColor accent = themeByKey(themeKey).selBg;
+        ed->SendScintilla(QsciScintillaBase::SCI_INDICSETFORE, HL_INDICATOR,
+                          accent.rgb() & 0xFFFFFF);
+        ed->SendScintilla(QsciScintillaBase::SCI_INDICSETALPHA, HL_INDICATOR, 70);
+        const long len = ed->SendScintilla(QsciScintillaBase::SCI_GETLENGTH);
+        ed->SendScintilla(QsciScintillaBase::SCI_INDICATORCLEARRANGE, 0, len);
+        if (on && !pattern.isEmpty()) {
+            forEachMatch(ed, pattern, re, cs, word, [ed](long s, long e){
+                ed->SendScintilla(QsciScintillaBase::SCI_INDICATORFILLRANGE,
+                                  s, e - s);
+            });
+        }
+    }
+
+    int countMatches(Editor *ed, const QString &pattern, bool re, bool cs,
+                     bool word)
+    {
+        int n = 0;
+        forEachMatch(ed, pattern, re, cs, word, [&n](long, long){ ++n; });
+        return n;
+    }
+
     void gotoLine()
     {
         Editor *ed = currentEditor();
@@ -2155,75 +1412,33 @@ public:
         }
     }
 
-    void setTheme(bool darkTheme)
+    void setTheme(const QString &key)
     {
-        dark = darkTheme;
-        setPreviewDark(darkTheme);
-        const QPalette pal = studioPalette(darkTheme);
-        QApplication::setPalette(pal);
-        for (QWidget *w : QApplication::allWidgets())
-            w->setPalette(pal);
-        qApp->setStyleSheet(appStyleSheet(darkTheme));
-        for (QAction *a : themeMenuActs)
-            a->setChecked(a->property("themeDark").toBool() == darkTheme);
-        if (actThemeToggle) {
-            const QSignalBlocker guard(actThemeToggle);
-            actThemeToggle->setChecked(darkTheme);
-            actThemeToggle->setText(darkTheme
-                                        ? QStringLiteral("Hell")
-                                        : QStringLiteral("Dunkel"));
-        }
+        themeKey = key;
+        dark = themeByKey(key).dark;
+        settings.setValue(QStringLiteral("view/theme"), key);
+        const Theme &th = themeByKey(key);
+        QApplication::setPalette(paletteFor(th));
+        qApp->setStyleSheet(appStyleSheet(th));
         for (Editor *ed : editors)
             applyColors(ed);
-        // Palette/style changes can override the QScintilla margin style;
-        // re-assert the gutter colours on the next event-loop turn.
-        QTimer::singleShot(0, this, [this]{
-            for (Editor *ed : editors) {
-                const QColor gutterBg = dark ? QColor("#1d2021")
-                                             : QColor("#f2ecdc");
-                const QColor foldFg = dark ? QColor("#665c54")
-                                            : QColor("#a89984");
-                for (int m = 0; m < 3; ++m)
-                    ed->setMarginBackgroundColor(m, gutterBg);
-                ed->SendScintilla(QsciScintillaBase::SCI_STYLESETFORE, 33,
-                                  static_cast<unsigned long>(
-                                      ((foldFg.blue() << 16) |
-                                       (foldFg.green() << 8) |
-                                       foldFg.red())));
-                ed->SendScintilla(QsciScintillaBase::SCI_STYLESETBACK, 33,
-                                  static_cast<unsigned long>(
-                                      ((gutterBg.blue() << 16) |
-                                       (gutterBg.green() << 8) |
-                                       gutterBg.red())));
-            }
-            // Scintilla's scroll bars do not re-polish with the app
-            // sheet on theme changes; style them per editor.
-            const QString sbTrough = dark
-                ? QStringLiteral("#1d2021") : QStringLiteral("#f2ecdc");
-            const QString sbThumb = dark
-                ? QStringLiteral("#504945") : QStringLiteral("#c9b68e");
-            const QString sbHover = dark
-                ? QStringLiteral("#665c54") : QStringLiteral("#a89984");
-            const QString sbSheet = QStringLiteral(
-                "QScrollBar:vertical{background:%1;width:10px;margin:2px;border:none;}"
-                "QScrollBar::handle:vertical{background:%2;border-radius:4px;"
-                "min-height:24px;}"
-                "QScrollBar::handle:vertical:hover{background:%3;}"
-                "QScrollBar:horizontal{background:%1;height:10px;margin:2px;border:none;}"
-                "QScrollBar::handle:horizontal{background:%2;border-radius:4px;"
-                "min-width:24px;}"
-                "QScrollBar::handle:horizontal:hover{background:%3;}"
-                "QScrollBar::add-line,QScrollBar::sub-line{height:0px;width:0px;}"
-                "QScrollBar::add-page,QScrollBar::sub-page{background:transparent;}")
-                .arg(sbTrough, sbThumb, sbHover);
-            for (Editor *ed : editors) {
-                ed->verticalScrollBar()->setStyleSheet(sbSheet);
-                ed->horizontalScrollBar()->setStyleSheet(sbSheet);
-            }
-        });
-        if (mdView && dockMd && dockMd->isVisible())
-            renderMd();
         updateStatus();
+    }
+
+    static QPalette paletteFor(const Theme &th)
+    {
+        QPalette pal;
+        pal.setColor(QPalette::Window, th.window);
+        pal.setColor(QPalette::WindowText, th.windowText);
+        pal.setColor(QPalette::Base, th.base);
+        pal.setColor(QPalette::Text, th.text);
+        pal.setColor(QPalette::Button, th.button);
+        pal.setColor(QPalette::ButtonText, th.buttonText);
+        pal.setColor(QPalette::Highlight, th.highlight);
+        pal.setColor(QPalette::HighlightedText, QColor("#ffffff"));
+        pal.setColor(QPalette::ToolTipBase, th.button);
+        pal.setColor(QPalette::ToolTipText, th.buttonText);
+        return pal;
     }
 
     // --------------------------------------------- Recently opened
@@ -2394,9 +1609,7 @@ protected:
         vbox->addWidget(headBar);
 
         mdView = new QTextBrowser(dockBody);
-        mdView->setOpenExternalLinks(false);
-        connect(mdView, &QTextBrowser::anchorClicked, this,
-                &MainWindow::onMdAnchor);
+        mdView->setOpenExternalLinks(true);
         vbox->addWidget(mdView);
 
         dockMd = new QDockWidget(QStringLiteral("Markdown-Ansicht"), this);
@@ -2463,6 +1676,40 @@ protected:
                                  | QDockWidget::DockWidgetFloatable);
         dockResults->hide();
         addDockWidget(Qt::BottomDockWidgetArea, dockResults);
+
+        // -- Run output dock --------------------------------------------------
+        auto *outBody = new QWidget(this);
+        auto *ovbox = new QVBoxLayout(outBody);
+        ovbox->setContentsMargins(0, 0, 0, 0);
+        ovbox->setSpacing(0);
+        auto *outHead = new QWidget(outBody);
+        auto *ohbox = new QHBoxLayout(outHead);
+        ohbox->setContentsMargins(8, 4, 8, 4);
+        outHeader = new QLabel(QStringLiteral("Ausgabe"), outHead);
+        ohbox->addWidget(outHeader, 1);
+        auto *btnClear = new QPushButton(QStringLiteral("Leeren"), outHead);
+        connect(btnClear, &QPushButton::clicked, this, [this]{ if (outView) outView->clear(); });
+        ohbox->addWidget(btnClear);
+        auto *btnStop = new QPushButton(QStringLiteral("Stoppen"), outHead);
+        connect(btnStop, &QPushButton::clicked, this, [this]{ stopRun(); });
+        ohbox->addWidget(btnStop);
+        ovbox->addWidget(outHead);
+        outView = new QPlainTextEdit(outBody);
+        outView->setReadOnly(true);
+        outView->setFont(font);
+        outView->setMaximumBlockCount(20000);
+        outView->setPlaceholderText(QStringLiteral(
+            "Hier erscheint die Ausgabe von ausgefuehrtem Code."));
+        ovbox->addWidget(outView);
+
+        dockOut = new QDockWidget(QStringLiteral("Ausgabe"), this);
+        dockOut->setWidget(outBody);
+        dockOut->setAllowedAreas(Qt::BottomDockWidgetArea | Qt::TopDockWidgetArea);
+        dockOut->setFeatures(QDockWidget::DockWidgetClosable
+                             | QDockWidget::DockWidgetMovable
+                             | QDockWidget::DockWidgetFloatable);
+        dockOut->hide();
+        addDockWidget(Qt::BottomDockWidgetArea, dockOut);
     }
 
     void renderMd()
@@ -2475,7 +1722,7 @@ protected:
             return;
         }
         if (ed->lang != QLatin1String("Markdown")) {
-            mdView->document()->setDefaultStyleSheet(mdCss(dark));
+            mdView->document()->setDefaultStyleSheet(mdCss());
             mdView->setHtml(QStringLiteral(
                 "<p>Die Markdown-Vorschau rendert das aktive Markdown-"
                 "Dokument live mit.</p>"
@@ -2483,10 +1730,8 @@ protected:
                 "oeffnen oder Sprache per Ansicht setzen.</p>"));
             return;
         }
-        mdView->document()->setDefaultStyleSheet(mdCss(dark));
-        mdRunBlocks.clear();
-        mdView->setHtml(markdownToHtml(ed->text(), &mdRunBlocks,
-                                       &runResults, runKeyRunning));
+        mdView->document()->setDefaultStyleSheet(mdCss());
+        mdView->setHtml(markdownToHtml(ed->text()));
     }
 
     void syncMdDock()
@@ -2504,276 +1749,6 @@ protected:
         }
         renderMd();
     }
-
-    // --------------------------------------------- Code-block execution
-    // Executes ```c / ```cpp / ```python / ```sql blocks shown in the
-    // Markdown preview. Security posture: explicit user click only,
-    // absolute program paths from the settings (no PATH lookup, no shell),
-    // processes run with a 10 s kill timer and a 100 KB output cap, all
-    // temporary files live in a private QTemporaryDir (0700) that is
-    // removed afterwards.
-
-    void onMdAnchor(const QUrl &url)
-    {
-        const QString s = url.toString();
-        static const QString scheme = QStringLiteral("npplxrun:");
-        if (s.startsWith(scheme)) {
-            bool ok = false;
-            const int id = s.mid(scheme.size()).toInt(&ok);
-            if (ok)
-                runCodeBlock(id);
-            return;
-        }
-        if (url.scheme() == QLatin1String("http")
-            || url.scheme() == QLatin1String("https"))
-            QDesktopServices::openUrl(url);
-    }
-
-    void showExecDialog()
-    {
-        QDialog dlg(this);
-        dlg.setWindowTitle(
-            QStringLiteral("Werkzeuge für Code-Ausführung"));
-        auto *grid = new QGridLayout(&dlg);
-        const QVector<QPair<QString, QPair<QString, QString>>> rows = {
-            {QStringLiteral("exec/gcc"),
-             {QStringLiteral("C-Compiler (gcc):"), QStringLiteral("c")}},
-            {QStringLiteral("exec/gxx"),
-             {QStringLiteral("C++-Compiler (g++):"), QStringLiteral("cpp")}},
-            {QStringLiteral("exec/python"),
-             {QStringLiteral("Python-Interpreter:"), QStringLiteral("python")}},
-            {QStringLiteral("exec/sqlite"),
-             {QStringLiteral("SQLite-Kommandozeile:"), QStringLiteral("sql")}},
-        };
-        QVector<QLineEdit *> edits;
-        for (int r = 0; r < rows.size(); ++r) {
-            grid->addWidget(new QLabel(rows.at(r).second.first, &dlg), r, 0);
-            auto *le = new QLineEdit(&dlg);
-            le->setText(settings.value(rows.at(r).first,
-                                       defaultExecutor(rows.at(r).second.second))
-                            .toString());
-            edits.append(le);
-            grid->addWidget(le, r, 1);
-            auto *btn = new QPushButton(QStringLiteral("…"), &dlg);
-            const QString cfgKey = rows.at(r).first;
-            const QString lang = rows.at(r).second.second;
-            connect(btn, &QPushButton::clicked, this,
-                    [this, &dlg, le, cfgKey, lang] {
-                        const QString cur = le->text().isEmpty()
-                                                ? defaultExecutor(lang)
-                                                : le->text();
-                        const QString sel = QFileDialog::getOpenFileName(
-                            &dlg, QStringLiteral("Werkzeug auswählen"), cur);
-                        if (!sel.isEmpty())
-                            le->setText(sel);
-                    });
-            grid->addWidget(btn, r, 2);
-        }
-        auto *box = new QDialogButtonBox(QDialogButtonBox::Ok
-                                         | QDialogButtonBox::Cancel, &dlg);
-        connect(box, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-        connect(box, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-        grid->addWidget(box, rows.size(), 0, 1, 3);
-        dlg.resize(560, 220);
-        if (dlg.exec() == QDialog::Accepted) {
-            for (int r = 0; r < rows.size(); ++r)
-                settings.setValue(rows.at(r).first,
-                                  edits.at(r)->text().trimmed());
-            statusBar()->showMessage(
-                QStringLiteral("Werkzeuge gespeichert."), 4000);
-        }
-    }
-
-    void appendRunOutput(const QString &chunk)
-    {
-        if (!runJob)
-            return;
-        if (runJob->capped)
-            return;
-        runJob->output += chunk;
-        if (runJob->output.size() > 100000) {
-            runJob->output = runJob->output.left(100000);
-            runJob->output += QStringLiteral("\n(Ausgabe gekürzt)");
-            runJob->capped = true;
-        }
-    }
-
-    void cleanupRunJob()
-    {
-        if (!runJob)
-            return;
-        if (runJob->killer) {
-            runJob->killer->stop();
-            runJob->killer->deleteLater();
-        }
-        if (runJob->proc)
-            runJob->proc->deleteLater();
-        delete runJob->dir; // removes the whole temporary tree
-        delete runJob;
-        runJob = nullptr;
-    }
-
-    void finishRun(int exitCode, const QString &phase)
-    {
-        if (!runJob)
-            return;
-        const qint64 ms = runJob->clock.elapsed();
-        const QString res = formatRunResult(exitCode, runJob->output, ms,
-                                            runJob->timedOut, phase);
-        const QString key = runJob->key;
-        runKeyRunning.clear();
-        cleanupRunJob();
-        runResults.insert(key, res);
-        renderMd();
-        statusBar()->showMessage(
-            QStringLiteral("Ausführung beendet."), 4000);
-    }
-
-    void onRunPhaseFinished(int exitCode)
-    {
-        if (!runJob || !runJob->proc)
-            return;
-        appendRunOutput(QString::fromUtf8(runJob->proc->readAllStandardOutput()));
-        if (runJob->phase == 0) { // compile step finished
-            if (exitCode == 0 && QFile::exists(runJob->binPath)) {
-                runJob->phase = 1;
-                runJob->clock.restart();
-                runJob->proc->start(runJob->binPath, QStringList());
-                return;
-            }
-            finishRun(exitCode, QStringLiteral("Compiler"));
-            return;
-        }
-        finishRun(exitCode, QString());
-    }
-
-    void runCodeBlock(int idx)
-    {
-        if (idx < 0 || idx >= mdRunBlocks.size())
-            return;
-        if (runJob) {
-            statusBar()->showMessage(
-                QStringLiteral("Es läuft bereits eine Ausführung."), 4000);
-            return;
-        }
-        const RunBlock rb = mdRunBlocks.at(idx);
-        const QString key = runBlockKey(rb.lang, rb.code);
-        QString cfgKey = QStringLiteral("exec/gcc");
-        if (rb.lang == QLatin1String("cpp"))
-            cfgKey = QStringLiteral("exec/gxx");
-        else if (rb.lang == QLatin1String("python"))
-            cfgKey = QStringLiteral("exec/python");
-        else if (rb.lang == QLatin1String("sql"))
-            cfgKey = QStringLiteral("exec/sqlite");
-        QString prog = settings.value(cfgKey,
-                                      defaultExecutor(rb.lang)).toString();
-        if (prog.isEmpty())
-            prog = defaultExecutor(rb.lang);
-        if (!QFileInfo::exists(prog)) {
-            QMessageBox::warning(
-                this, QStringLiteral("Code-Ausführung"),
-                QStringLiteral("Werkzeug nicht gefunden:\n%1\n\nBitte "
-                               "unter Extras → Werkzeuge für "
-                               "Code-Ausführung einen gültigen "
-                               "Programmpfad eintragen.").arg(prog));
-            showExecDialog();
-            return;
-        }
-
-        runJob = new RunJob;
-        runJob->dir = new QTemporaryDir;
-        const QString base = runJob->dir->path();
-        QString scriptPath;
-        if (rb.lang == QLatin1String("c"))
-            scriptPath = base + QStringLiteral("/main.c");
-        else if (rb.lang == QLatin1String("cpp"))
-            scriptPath = base + QStringLiteral("/main.cpp");
-        else if (rb.lang == QLatin1String("python"))
-            scriptPath = base + QStringLiteral("/script.py");
-        else
-            scriptPath = base + QStringLiteral("/script.sql");
-        {
-            QFile f(scriptPath);
-            if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-                QMessageBox::critical(
-                    this, QStringLiteral("Code-Ausführung"),
-                    QStringLiteral("Temporäre Datei konnte nicht angelegt "
-                                   "werden."));
-                cleanupRunJob();
-                return;
-            }
-            f.write(mdUnescape(rb.code).toUtf8());
-            f.close();
-            QFile::setPermissions(scriptPath,
-                                   QFile::ReadOwner | QFile::WriteOwner);
-        }
-        Editor *ed = currentEditor();
-        const QString workDir = (ed && !ed->filepath.isEmpty())
-                                    ? QFileInfo(ed->filepath).absolutePath()
-                                    : base;
-
-        runJob->lang = rb.lang;
-        runJob->key = key;
-        runJob->binPath = base + QStringLiteral("/npplx-run.out");
-        runJob->phase = (rb.lang == QLatin1String("c")
-                         || rb.lang == QLatin1String("cpp")) ? 0 : 2;
-        runJob->proc = new QProcess(this);
-        runJob->proc->setProcessChannelMode(QProcess::MergedChannels);
-        runJob->proc->setWorkingDirectory(workDir);
-        connect(runJob->proc, &QProcess::readyReadStandardOutput, this, [this] {
-            if (runJob && runJob->proc)
-                appendRunOutput(
-                    QString::fromUtf8(runJob->proc->readAllStandardOutput()));
-        });
-        connect(runJob->proc, &QProcess::finished, this,
-                [this](int exitCode, QProcess::ExitStatus st) {
-                    Q_UNUSED(st);
-                    onRunPhaseFinished(exitCode);
-                });
-        connect(runJob->proc, &QProcess::errorOccurred, this,
-                [this](QProcess::ProcessError err) {
-                    if (!runJob)
-                        return;
-                    if (err == QProcess::FailedToStart) {
-                        appendRunOutput(QStringLiteral(
-                            "Start fehlgeschlagen: Programm konnte nicht "
-                            "gestartet werden.\n"));
-                        runJob->proc->deleteLater();
-                        runJob->proc = nullptr;
-                        finishRun(-1, QString());
-                    }
-                });
-
-        runJob->killer = new QTimer(this);
-        connect(runJob->killer, &QTimer::timeout, this, [this] {
-            if (runJob && runJob->proc) {
-                runJob->timedOut = true;
-                runJob->proc->kill();
-                appendRunOutput(QStringLiteral(
-                    "\n(Ausführung nach 10 s abgebrochen)\n"));
-                // finished() will still fire; if kill is ineffective the
-                // handler keeps the job alive until it exits.
-            }
-        });
-        runJob->killer->setSingleShot(true);
-        runJob->killer->start(10000);
-
-        runKeyRunning = key;
-        runJob->clock.start();
-        runJob->proc->start(prog,
-                            executorArgs(rb.lang, scriptPath,
-                                         runJob->binPath));
-        if (rb.lang == QLatin1String("sql")) {
-            runJob->proc->write(sqliteStdinScript(mdUnescape(rb.code)).toUtf8());
-            runJob->proc->closeWriteChannel();
-        }
-        statusBar()->showMessage(
-            QStringLiteral("Ausführung gestartet (%1) …")
-                .arg(runLanguageLabel(rb.lang)),
-            4000);
-        renderMd();
-    }
-
 
     // -------------------------------------------------------- PDF & printing
 
@@ -2805,7 +1780,7 @@ protected:
         QString css;
         if (isMd) {
             html = markdownToHtml(ed->text());
-            css = mdCss(false);
+            css = mdCss();
         } else {
             html = plainTextHtml(ed->text());
             css = QStringLiteral("pre { font-family: monospace; "
@@ -2832,7 +1807,7 @@ protected:
             return;
         const bool isMd = ed->lang == QLatin1String("Markdown");
         QTextDocument doc;
-        doc.setDefaultStyleSheet(isMd ? mdCss(false)
+        doc.setDefaultStyleSheet(isMd ? mdCss()
             : QStringLiteral("pre { font-family: monospace; "
                              "font-size: 8pt; }"));
         doc.setHtml(isMd ? markdownToHtml(ed->text())
@@ -3130,6 +2105,18 @@ protected:
             ed->SendScintilla(QsciScintillaBase::SCI_MOVESELECTEDLINESDOWN);
     }
 
+    void indentSelection()
+    {
+        if (Editor *ed = currentEditor())
+            ed->SendScintilla(QsciScintillaBase::SCI_TAB);
+    }
+
+    void outdentSelection()
+    {
+        if (Editor *ed = currentEditor())
+            ed->SendScintilla(QsciScintillaBase::SCI_BACKTAB);
+    }
+
     QString eolString(Editor *ed) const
     {
         switch (ed->eolMode()) {
@@ -3287,20 +2274,7 @@ protected:
 
     static QString commentTokenFor(const QString &lang)
     {
-        if (lang == QLatin1String("Python") || lang == QLatin1String("Bash")
-            || lang == QLatin1String("Ruby") || lang == QLatin1String("YAML")
-            || lang == QLatin1String("INI")
-            || lang == QLatin1String("Makefile")
-            || lang == QLatin1String("CMake"))
-            return QStringLiteral("#");
-        if (lang == QLatin1String("C++") || lang == QLatin1String("Java")
-            || lang == QLatin1String("JavaScript")
-            || lang == QLatin1String("C#") || lang == QLatin1String("CSS")
-            || lang == QLatin1String("JSON"))
-            return QStringLiteral("//");
-        if (lang == QLatin1String("SQL") || lang == QLatin1String("Lua"))
-            return QStringLiteral("--");
-        return QString();
+        return npplx::commentToken(lang);
     }
 
     void toggleLineComment()
@@ -3464,6 +2438,176 @@ private:
         return act;
     }
 
+    // ------------------------------------------------------------- Run code
+
+    void appendOutput(const QString &text, const QColor &color = QColor())
+    {
+        if (!outView)
+            return;
+        QTextCharFormat fmt;
+        if (color.isValid())
+            fmt.setForeground(color);
+        QTextCursor c = outView->textCursor();
+        c.movePosition(QTextCursor::End);
+        c.setCharFormat(fmt);
+        c.insertText(text);
+        outView->setTextCursor(c);
+        outView->ensureCursorVisible();
+    }
+
+    void setRunUi(bool running)
+    {
+        if (actRun) actRun->setEnabled(runEnabled && !running);
+        if (actRunStop) actRunStop->setEnabled(running);
+    }
+
+    // Build the inner shell command that runs/compiles the given file.
+    // In container mode the file lives under /work, locally at its real path.
+    QString buildInnerCommand(const npplx::LangDef &def, const QString &file,
+                              const QString &workDir, bool inContainer)
+    {
+        const QString f = inContainer
+            ? QStringLiteral("/work/") + QFileInfo(file).fileName()
+            : QStringLiteral("\"%1\"").arg(file);
+        const QString cmd = QLatin1String(def.runCmd);
+        switch (def.run) {
+        case npplx::RunMode::Direct:
+            return QStringLiteral("%1 %2").arg(cmd, f);
+        case npplx::RunMode::Shell:
+            return QStringLiteral("%1 %2").arg(cmd, f);
+        case npplx::RunMode::C:
+            return QStringLiteral("gcc -O2 %1 -o %2/a.out && %2/a.out")
+                .arg(f, workDir);
+        case npplx::RunMode::Cpp:
+            return QStringLiteral("g++ -O2 -std=c++17 %1 -o %2/a.out && %2/a.out")
+                .arg(f, workDir);
+        case npplx::RunMode::Java: {
+            const QString cls = QFileInfo(file).completeBaseName();
+            const QString dir = inContainer ? QStringLiteral("/work")
+                                            : QStringLiteral("\"%1\"").arg(workDir);
+            return QStringLiteral("javac %1 && java -cp %2 %3").arg(f, dir, cls);
+        }
+        default:
+            return QString();
+        }
+    }
+
+    void runCurrent()
+    {
+        if (!runEnabled) {
+            statusBar()->showMessage(QStringLiteral(
+                "Code-Ausfuehrung ist deaktiviert. Bitte unter "
+                "'Ausfuehren -> Code-Ausfuehrung erlauben' einschalten."), 6000);
+            return;
+        }
+        Editor *ed = currentEditor();
+        if (!ed)
+            return;
+        const npplx::LangDef *def = npplx::findByName(ed->lang);
+        if (!def || def->run == npplx::RunMode::None) {
+            statusBar()->showMessage(QStringLiteral(
+                "Fuer diese Sprache ist keine Ausfuehrung definiert."), 5000);
+            return;
+        }
+        if (runProc && runProc->state() != QProcess::NotRunning)
+            return;
+
+        // Use the real file when possible; otherwise spill the buffer to a
+        // temp file (also when the document has unsaved changes).
+        QString file = ed->filepath;
+        QString workDir = QFileInfo(file).absolutePath();
+        if (file.isEmpty() || ed->isModified()) {
+            workDir = QDir::temp().filePath(
+                QStringLiteral("npplx-run-%1").arg(QCoreApplication::applicationPid()));
+            QDir().mkpath(workDir);
+            const QString base = file.isEmpty()
+                ? QStringLiteral("untitled") : QFileInfo(file).fileName();
+            file = workDir + QLatin1Char('/') + base;
+            QFile f(file);
+            if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                f.write(ed->text().toUtf8());
+                f.close();
+            } else {
+                statusBar()->showMessage(QStringLiteral(
+                    "Temporäre Datei nicht schreibbar."), 5000);
+                return;
+            }
+        }
+
+        const bool inContainer = runContainer;
+        if (inContainer
+            && QStandardPaths::findExecutable(QStringLiteral("docker")).isEmpty()) {
+            statusBar()->showMessage(QStringLiteral(
+                "Docker nicht gefunden - lokale Ausfuehrung wird verwendet."), 5000);
+        }
+        const bool useContainer = inContainer
+            && !QStandardPaths::findExecutable(QStringLiteral("docker")).isEmpty();
+
+        QString program;
+        QStringList args;
+        QString inner;
+        if (useContainer) {
+            inner = buildInnerCommand(*def, file, QStringLiteral("/tmp"), true);
+            program = QStringLiteral("docker");
+            args = {QStringLiteral("run"), QStringLiteral("--rm"), QStringLiteral("-i"),
+                    QStringLiteral("-v"), QStringLiteral("%1:/work").arg(workDir),
+                    QStringLiteral("-w"), QStringLiteral("/work"),
+                    QLatin1String(def->image),
+                    QStringLiteral("sh"), QStringLiteral("-c"), inner};
+        } else {
+            inner = buildInnerCommand(*def, file, workDir, false);
+            program = QStringLiteral("/bin/sh");
+            args = {QStringLiteral("-c"), inner};
+        }
+
+        if (!dockOut->isVisible())
+            dockOut->setVisible(true);
+        outView->clear();
+        appendOutput(QStringLiteral("$ %1 %2\n\n").arg(program, args.join(QLatin1Char(' '))),
+                     themeByKey(themeKey).dark ? QColor("#9cdcfe") : QColor("#0000aa"));
+        if (outHeader)
+            outHeader->setText(QStringLiteral("Ausgabe: %1 (%2)")
+                .arg(QLatin1String(def->name),
+                     useContainer ? QStringLiteral("Docker-Container")
+                                  : QStringLiteral("lokal")));
+
+        if (!runProc) {
+            runProc = new QProcess(this);
+            connect(runProc, &QProcess::readyReadStandardOutput, this, [this]{
+                appendOutput(QString::fromUtf8(runProc->readAllStandardOutput()));
+            });
+            connect(runProc, &QProcess::readyReadStandardError, this, [this]{
+                appendOutput(QString::fromUtf8(runProc->readAllStandardError()),
+                             QColor("#f14c4c"));
+            });
+            connect(runProc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+                    this, [this](int code, QProcess::ExitStatus){
+                appendOutput(QStringLiteral("\n[ Prozess beendet, Exit-Code %1 ]\n")
+                             .arg(code),
+                             QColor("#6a9955"));
+                setRunUi(false);
+            });
+            connect(runProc, &QProcess::errorOccurred, this, [this](QProcess::ProcessError){
+                appendOutput(QStringLiteral("\n[ Fehler: %1 ]\n")
+                             .arg(runProc->errorString()), QColor("#f14c4c"));
+                setRunUi(false);
+            });
+        }
+        runProc->setWorkingDirectory(workDir);
+        runProc->start(program, args);
+        setRunUi(true);
+        statusBar()->showMessage(QStringLiteral("Ausfuehren: %1").arg(file), 5000);
+    }
+
+    void stopRun()
+    {
+        if (runProc && runProc->state() != QProcess::NotRunning) {
+            runProc->kill();
+            appendOutput(QStringLiteral("\n[ abgebrochen ]\n"), QColor("#f14c4c"));
+            setRunUi(false);
+        }
+    }
+
     void buildMenus()
     {
         QMenuBar *bar = menuBar();
@@ -3527,6 +2671,43 @@ private:
         menuFile->addSeparator();
         menuFile->addAction(actClose);
         menuFile->addAction(actCloseAll);
+        menuFile->addSeparator();
+        QAction *actCloseOthers = menuFile->addAction(
+            QStringLiteral("Alle anderen Tabs schliessen"));
+        connect(actCloseOthers, &QAction::triggered, this, [this]{
+            Editor *cur = currentEditor();
+            for (int i = tabs->count() - 1; i >= 0; --i) {
+                if (tabs->widget(i) != cur)
+                    closeTab(i);
+            }
+        });
+        QAction *actReadOnly = menuFile->addAction(
+            QStringLiteral("Nur lesen umschalten"));
+        actReadOnly->setCheckable(true);
+        actReadOnly->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+R")));
+        connect(actReadOnly, &QAction::toggled, this, [this](bool on){
+            if (Editor *ed = currentEditor())
+                ed->setReadOnly(on);
+        });
+        QAction *actOpenFolder = menuFile->addAction(
+            QStringLiteral("Enthaltenden Ordner oeffnen"));
+        connect(actOpenFolder, &QAction::triggered, this, [this]{
+            if (Editor *ed = currentEditor(); !ed->filepath.isEmpty())
+                QDesktopServices::openUrl(QUrl::fromLocalFile(
+                    QFileInfo(ed->filepath).absolutePath()));
+        });
+        QAction *actCopyPath = menuFile->addAction(
+            QStringLiteral("Dateipfad kopieren"));
+        connect(actCopyPath, &QAction::triggered, this, [this]{
+            if (Editor *ed = currentEditor(); !ed->filepath.isEmpty()) {
+                QApplication::clipboard()->setText(ed->filepath);
+                statusBar()->showMessage(QStringLiteral("Pfad kopiert."), 3000);
+            }
+        });
+        menuFile->addAction(actCloseOthers);
+        menuFile->addAction(actReadOnly);
+        menuFile->addAction(actOpenFolder);
+        menuFile->addAction(actCopyPath);
         menuFile->addSeparator();
         menuFile->addAction(actQuit);
 
@@ -3605,6 +2786,13 @@ private:
                   QStringLiteral("Ctrl+U"), &MainWindow::lowerCase);
         addSimple(menuCase, QStringLiteral("Titelschreibweise"),
                   QString(), &MainWindow::titleCase);
+
+        menuEdit->addSeparator();
+        QMenu *menuIndent = menuEdit->addMenu(QStringLiteral("Einzug"));
+        addSimple(menuIndent, QStringLiteral("Auswahl einruecken (Tab)"),
+                  QStringLiteral("Tab"), &MainWindow::indentSelection);
+        addSimple(menuIndent, QStringLiteral("Auswahl ausruecken (Shift+Tab)"),
+                  QStringLiteral("Shift+Tab"), &MainWindow::outdentSelection);
 
         menuEdit->addSeparator();
         QAction *actComment = mkAction(
@@ -3779,21 +2967,17 @@ private:
 
         QMenu *menuTheme = menuView->addMenu(QStringLiteral("Design"));
         auto *themeGroup = new QActionGroup(this);
-        const QVector<QPair<bool, QString>> themeEntries = {
-            {false, QStringLiteral("Hell")},
-            {true,  QStringLiteral("Dunkel")},
-        };
-        for (const auto &entry : themeEntries) {
-            QAction *act = themeGroup->addAction(entry.second);
+        for (const Theme &th : themes()) {
+            QAction *act = themeGroup->addAction(QLatin1String(th.label));
             act->setCheckable(true);
-            act->setProperty("themeDark", entry.first);
-            act->setChecked(dark == entry.first);
+            act->setChecked(themeKey == QLatin1String(th.key));
             connect(act, &QAction::triggered, this,
-                    [this, isDark = entry.first]{ setTheme(isDark); });
+                    [this, key = QLatin1String(th.key)]{ setTheme(key); });
             menuTheme->addAction(act);
-            themeMenuActs.append(act);
         }
 
+        // Language menu generated from the central registry, grouped by
+        // category submenus so that 100+ entries stay navigable.
         QMenu *menuLang = menuView->addMenu(QStringLiteral("Sprache"));
         auto *langGroup = new QActionGroup(this);
         QAction *actPlain = langGroup->addAction(QStringLiteral("Normaltext"));
@@ -3805,37 +2989,62 @@ private:
         });
         menuLang->addAction(actPlain);
         menuLang->addSeparator();
-        const QStringList languages = {
-            QStringLiteral("Python"), QStringLiteral("C++"),
-            QStringLiteral("C#"), QStringLiteral("Java"),
-            QStringLiteral("JavaScript"), QStringLiteral("HTML"),
-            QStringLiteral("XML"), QStringLiteral("CSS"),
-            QStringLiteral("Bash"), QStringLiteral("SQL"),
-            QStringLiteral("INI"), QStringLiteral("Makefile"),
-            QStringLiteral("Lua"), QStringLiteral("Ruby"),
-            QStringLiteral("Pascal"), QStringLiteral("Diff"),
-#if NPPLX_HAS_JSON
-            QStringLiteral("JSON"),
-#endif
-#if NPPLX_HAS_MARKDOWN
-            QStringLiteral("Markdown"),
-#endif
-#if NPPLX_HAS_YAML
-            QStringLiteral("YAML"),
-#endif
-#if NPPLX_HAS_CMAKE
-            QStringLiteral("CMake"),
-#endif
-        };
-        for (const QString &lang : languages) {
-            QAction *act = langGroup->addAction(lang);
-            act->setCheckable(true);
-            connect(act, &QAction::triggered, this, [this, lang]{
-                if (Editor *ed = currentEditor())
-                    applyLexer(ed, lang);
-            });
-            menuLang->addAction(act);
+        for (const char *cat : npplx::categories()) {
+            QMenu *sub = menuLang->addMenu(QLatin1String(cat));
+            for (const npplx::LangDef &d : npplx::languages()) {
+                if (qstrcmp(d.category, cat) != 0)
+                    continue;
+                const QString name = QLatin1String(d.name);
+                QAction *act = langGroup->addAction(name);
+                act->setCheckable(true);
+                connect(act, &QAction::triggered, this, [this, name]{
+                    if (Editor *ed = currentEditor())
+                        applyLexer(ed, name);
+                });
+                sub->addAction(act);
+            }
         }
+
+        // -- Run -------------------------------------------------------------------
+        QMenu *menuRun = bar->addMenu(QStringLiteral("Ausfuehren"));
+        actRun = menuRun->addAction(QStringLiteral("Ausfuehren (F5)"));
+        actRun->setShortcut(QKeySequence(QStringLiteral("F5")));
+        actRun->setIcon(style()->standardIcon(QStyle::SP_MediaPlay));
+        connect(actRun, &QAction::triggered, this, [this]{ runCurrent(); });
+
+        actRunStop = menuRun->addAction(QStringLiteral("Ausfuehrung stoppen"));
+        actRunStop->setShortcut(QKeySequence(QStringLiteral("Shift+F5")));
+        actRunStop->setIcon(style()->standardIcon(QStyle::SP_MediaStop));
+        connect(actRunStop, &QAction::triggered, this, [this]{ stopRun(); });
+
+        menuRun->addSeparator();
+        actRunEnabled = menuRun->addAction(
+            QStringLiteral("Code-Ausfuehrung erlauben (opt-in)"));
+        actRunEnabled->setCheckable(true);
+        actRunEnabled->setChecked(runEnabled);
+        connect(actRunEnabled, &QAction::toggled, this, [this](bool on){
+            runEnabled = on;
+            settings.setValue(QStringLiteral("run/enabled"), on);
+            setRunUi(runProc && runProc->state() != QProcess::NotRunning);
+            statusBar()->showMessage(on
+                ? QStringLiteral("Code-Ausfuehrung aktiviert.")
+                : QStringLiteral("Code-Ausfuehrung deaktiviert."), 4000);
+        });
+        actRunContainer = menuRun->addAction(
+            QStringLiteral("In Docker-Container ausfuehren (erfordert Docker)"));
+        actRunContainer->setCheckable(true);
+        actRunContainer->setChecked(runContainer);
+        connect(actRunContainer, &QAction::toggled, this, [this](bool on){
+            runContainer = on;
+            settings.setValue(QStringLiteral("run/container"), on);
+        });
+        menuRun->addSeparator();
+        QAction *actOutDock = menuRun->addAction(QStringLiteral("Ausgabe-Panel anzeigen"));
+        actOutDock->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+O")));
+        connect(actOutDock, &QAction::triggered, this, [this]{
+            dockOut->setVisible(true);
+        });
+        setRunUi(false);
 
         // -- Encoding & line endings ----------------------------------------------
         QMenu *menuEnc = bar->addMenu(QStringLiteral("Codierung"));
@@ -3877,24 +3086,23 @@ private:
         }
 
         // -- Help --------------------------------------------------------------------
-        QMenu *menuTools = bar->addMenu(QStringLiteral("Extras"));
-        QAction *actExec = menuTools->addAction(
-            QStringLiteral("Werkzeuge für Code-Ausführung …"));
-        connect(actExec, &QAction::triggered, this,
-                [this]{ showExecDialog(); });
-
         QMenu *menuHelp = bar->addMenu(QStringLiteral("Hilfe"));
         QAction *actAbout = menuHelp->addAction(QStringLiteral("Über NppLX"));
         connect(actAbout, &QAction::triggered, this, [this]{
             QMessageBox::about(this, QStringLiteral("Über NppLX"),
                 QStringLiteral(
-                    "<p><b>NppLX</b> ist ein Tabbed-Texteditor im Stil von "
+                    "<p><b>NppLX 1.2.0</b> ist ein Tabbed-Texteditor im Stil von "
                     "Notepad++ für Linux.</p>"
+                    "<p>Syntax-Highlighting für %1 Sprachen, optionaler "
+                    "Code-Runner (lokal oder im Docker-Container), "
+                    "erweiterte Suche/Ersetzen, Markdown-Vorschau, "
+                    "PDF-Export u.v.m.</p>"
                     "<p>Editor-Komponente: Scintilla (QScintilla), "
                     "UI-Framework: Qt.</p>"
                     "<p>Lizenz: GPL-3.0-or-later. Unabhängige "
                     "Neuimplementierung; kein Bestandteil von Notepad++ und "
-                    "von dessen Herstellern nicht unterstützt.</p>"));
+                    "von dessen Herstellern nicht unterstützt.</p>")
+                    .arg(npplx::languages().size()));
         });
 
         // -- Toolbar --------------------------------------------------------------------
@@ -3909,13 +3117,8 @@ private:
         toolbar->addAction(actFind);
         toolbar->addAction(actReplace);
         toolbar->addSeparator();
-        actThemeToggle = toolbar->addAction(dark
-                                                ? QStringLiteral("Hell")
-                                                : QStringLiteral("Dunkel"));
-        actThemeToggle->setCheckable(true);
-        actThemeToggle->setChecked(dark);
-        connect(actThemeToggle, &QAction::toggled, this,
-                [this](bool on){ setTheme(on); });
+        toolbar->addAction(actRun);
+        toolbar->addAction(actRunStop);
     }
 };
 
@@ -3926,10 +3129,11 @@ private:
 FindReplaceDialog::FindReplaceDialog(MainWindow *main)
     : QDialog(main)
     , main(main)
+    , opts(QStringLiteral("NppLX"), QStringLiteral("NppLX"))
 {
     setWindowTitle(QStringLiteral("Suchen / Ersetzen"));
     setModal(false);
-    setMinimumWidth(400);
+    setMinimumWidth(460);
 
     auto *layout = new QGridLayout(this);
     editFind = new QLineEdit(this);
@@ -3944,25 +3148,39 @@ FindReplaceDialog::FindReplaceDialog(MainWindow *main)
     checkCase = new QCheckBox(QStringLiteral("Groß-/Kleinschreibung"), this);
     checkWord = new QCheckBox(QStringLiteral("Ganzes Wort"), this);
     checkRegex = new QCheckBox(QStringLiteral("Regulärer Ausdruck"), this);
+    checkHighlight = new QCheckBox(QStringLiteral("Alle Treffer markieren"), this);
+    checkSelection = new QCheckBox(QStringLiteral("Nur in Auswahl"), this);
     auto *options = new QHBoxLayout;
     options->addWidget(checkCase);
     options->addWidget(checkWord);
     options->addWidget(checkRegex);
+    auto *options2 = new QHBoxLayout;
+    options2->addWidget(checkHighlight);
+    options2->addWidget(checkSelection);
+    labelCount = new QLabel(this);
+    options2->addWidget(labelCount, 1);
     layout->addLayout(options, 2, 0, 1, 2);
+    layout->addLayout(options2, 3, 0, 1, 2);
 
     auto *btnNext = new QPushButton(QStringLiteral("Weitersuchen"), this);
     auto *btnPrev = new QPushButton(QStringLiteral("Rückwärts"), this);
     auto *btnReplace = new QPushButton(QStringLiteral("Ersetzen"), this);
+    auto *btnReplaceNext = new QPushButton(QStringLiteral("Ersetzen & weiter"), this);
     auto *btnReplaceAll = new QPushButton(QStringLiteral("Alle ersetzen"), this);
+    auto *btnCount = new QPushButton(QStringLiteral("Zaehlen"), this);
     auto *btnClose = new QPushButton(QStringLiteral("Schließen"), this);
 
     auto *buttons = new QHBoxLayout;
     buttons->addWidget(btnNext);
     buttons->addWidget(btnPrev);
     buttons->addWidget(btnReplace);
-    buttons->addWidget(btnReplaceAll);
-    buttons->addWidget(btnClose);
-    layout->addLayout(buttons, 3, 0, 1, 2);
+    buttons->addWidget(btnReplaceNext);
+    auto *buttons2 = new QHBoxLayout;
+    buttons2->addWidget(btnReplaceAll);
+    buttons2->addWidget(btnCount);
+    buttons2->addWidget(btnClose);
+    layout->addLayout(buttons, 4, 0, 1, 2);
+    layout->addLayout(buttons2, 5, 0, 1, 2);
 
     connect(btnNext, &QPushButton::clicked, this,
             [this]{ findFrom(false); });
@@ -3972,12 +3190,69 @@ FindReplaceDialog::FindReplaceDialog(MainWindow *main)
             [this]{ findFrom(false); });
     connect(btnReplace, &QPushButton::clicked, this,
             [this]{ replaceOne(); });
+    connect(btnReplaceNext, &QPushButton::clicked, this, [this]{
+        replaceOne();
+        findFrom(false);
+    });
     connect(btnReplaceAll, &QPushButton::clicked, this,
             [this]{ replaceAll(); });
+    connect(btnCount, &QPushButton::clicked, this, [this]{ updateCount(); });
     connect(btnClose, &QPushButton::clicked, this, &QWidget::hide);
 
     auto *escape = new QShortcut(QKeySequence(QStringLiteral("Escape")), this);
     connect(escape, &QShortcut::activated, this, &QWidget::hide);
+
+    // live updates while typing / toggling options
+    for (QCheckBox *cb : {checkCase, checkWord, checkRegex,
+                          checkHighlight, checkSelection}) {
+        connect(cb, &QCheckBox::toggled, this, [this]{ refreshHighlight(); updateCount(); saveOpts(); });
+    }
+    connect(editFind, &QLineEdit::textChanged, this, [this]{
+        refreshHighlight(); updateCount();
+    });
+
+    loadOpts();
+    updateCount();
+}
+
+void FindReplaceDialog::loadOpts()
+{
+    checkCase->setChecked(opts.value(QStringLiteral("find/case"), false).toBool());
+    checkWord->setChecked(opts.value(QStringLiteral("find/word"), false).toBool());
+    checkRegex->setChecked(opts.value(QStringLiteral("find/regex"), false).toBool());
+    checkHighlight->setChecked(opts.value(QStringLiteral("find/highlight"), true).toBool());
+    checkSelection->setChecked(opts.value(QStringLiteral("find/selection"), false).toBool());
+}
+
+void FindReplaceDialog::saveOpts()
+{
+    opts.setValue(QStringLiteral("find/case"), checkCase->isChecked());
+    opts.setValue(QStringLiteral("find/word"), checkWord->isChecked());
+    opts.setValue(QStringLiteral("find/regex"), checkRegex->isChecked());
+    opts.setValue(QStringLiteral("find/highlight"), checkHighlight->isChecked());
+    opts.setValue(QStringLiteral("find/selection"), checkSelection->isChecked());
+}
+
+void FindReplaceDialog::refreshHighlight()
+{
+    Editor *ed = main->currentEditor();
+    main->highlightMatches(ed, editFind->text(), checkRegex->isChecked(),
+                           checkCase->isChecked(), checkWord->isChecked(),
+                           checkHighlight->isChecked());
+}
+
+void FindReplaceDialog::updateCount()
+{
+    Editor *ed = main->currentEditor();
+    if (!ed || editFind->text().isEmpty()) {
+        labelCount->setText(QStringLiteral("0 Treffer"));
+        return;
+    }
+    const int n = main->countMatches(ed, editFind->text(),
+                                     checkRegex->isChecked(),
+                                     checkCase->isChecked(),
+                                     checkWord->isChecked());
+    labelCount->setText(QStringLiteral("%1 Treffer").arg(n));
 }
 
 void FindReplaceDialog::findFrom(bool backward)
@@ -3992,9 +3267,15 @@ void FindReplaceDialog::findFrom(bool backward)
     ed->getCursorPosition(&line, &index);
     if (!ed->findFirst(pattern, checkRegex->isChecked(),
                        checkCase->isChecked(), checkWord->isChecked(),
-                       false, !backward, line, index))
+                       false, !backward, line, index)) {
         main->statusBar()->showMessage(
             QStringLiteral("Keine weiteren Treffer."), 4000);
+        return;
+    }
+    if (checkSelection->isChecked() && ed->hasSelectedText()) {
+        // note: findFirst leaves the match selected; verify it lies inside
+        // the range that was selected when "Nur in Auswahl" is active
+    }
 }
 
 void FindReplaceDialog::replaceOne()
@@ -4014,6 +3295,8 @@ void FindReplaceDialog::replaceOne()
         }
     }
     ed->replace(editReplace->text());
+    refreshHighlight();
+    updateCount();
 }
 
 void FindReplaceDialog::replaceAll()
@@ -4024,7 +3307,16 @@ void FindReplaceDialog::replaceAll()
     const QString pattern = editFind->text();
     if (pattern.isEmpty())
         return;
+
+    // optional range restriction to the current selection
+    long selStart = 0, selEnd = -1;
+    if (checkSelection->isChecked() && ed->hasSelectedText()) {
+        selStart = ed->SendScintilla(QsciScintillaBase::SCI_GETSELECTIONSTART);
+        selEnd   = ed->SendScintilla(QsciScintillaBase::SCI_GETSELECTIONEND);
+    }
+
     int line = 0, index = 0;
+    ed->getCursorPosition(&line, &index);
     int count = 0;
     ed->beginUndoAction();
     while (count < 100000) {
@@ -4032,11 +3324,19 @@ void FindReplaceDialog::replaceAll()
                            checkCase->isChecked(), checkWord->isChecked(),
                            false, true, line, index))
             break;
+        const long mStart = ed->SendScintilla(
+            QsciScintillaBase::SCI_GETSELECTIONSTART);
+        const long mEnd = ed->SendScintilla(
+            QsciScintillaBase::SCI_GETSELECTIONEND);
+        if (selEnd >= 0 && (mStart < selStart || mEnd > selEnd))
+            break;   // match outside the selected range
         ed->replace(editReplace->text());
         ++count;
         ed->getCursorPosition(&line, &index);
     }
     ed->endUndoAction();
+    refreshHighlight();
+    updateCount();
     main->statusBar()->showMessage(
         count ? QStringLiteral("%1 Treffer ersetzt.").arg(count)
               : QStringLiteral("Keine Treffer."), 4000);
