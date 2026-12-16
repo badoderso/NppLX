@@ -850,8 +850,8 @@ static QString mdCss()
 // background (fixes invisible light-on-white text in dark themes).
 static QString mdPreviewCss(const Theme &t)
 {
-    const QString fg     = t.text.name();
-    const QString bg     = t.base.name();
+    const QString fg     = t.fg.name();
+    const QString bg     = t.bg.name();
     const QString sec    = t.dark ? QStringLiteral("#98989d") : QStringLiteral("#6e6e73");
     const QString accent = t.dark ? QStringLiteral("#0a84ff") : QStringLiteral("#007aff");
     const QString codeBg = t.dark ? QStringLiteral("#26262b") : QStringLiteral("#f0f0f2");
@@ -992,7 +992,7 @@ public:
         tabs = new QTabWidget(this);
         tabs->setTabsClosable(true);
         tabs->setMovable(true);
-        tabs->setDocumentMode(true);
+        tabs->setDocumentMode(false);
         connect(tabs, &QTabWidget::tabCloseRequested, this, &MainWindow::closeTab);
         connect(tabs, &QTabWidget::currentChanged, this, [this](int){ onTabChanged(); });
         setCentralWidget(tabs);
@@ -1138,6 +1138,14 @@ public:
         ed->setSelectionForegroundColor(selFg);
         ed->setEdgeColor(edge);
         ed->setFoldMarginColors(foldFg, foldBg);
+        ed->setMarginsBackgroundColor(foldBg);
+        ed->setMarginsForegroundColor(foldFg);
+        ed->SendScintilla(QsciScintillaBase::SCI_STYLESETBACK,
+                          QsciScintillaBase::STYLE_LINENUMBER,
+                          static_cast<long>(foldBg.rgb()));
+        ed->SendScintilla(QsciScintillaBase::SCI_STYLESETFORE,
+                          QsciScintillaBase::STYLE_LINENUMBER,
+                          static_cast<long>(foldFg.rgb()));
         applyLexer(ed, ed->lang);
     }
 
@@ -1822,11 +1830,17 @@ protected:
             const Theme &t = themeByKey(themeKey);
             mdView->setStyleSheet(QStringLiteral(
                 "QTextBrowser { background-color: %1; color: %2; border: none; }")
-                .arg(t.base.name(), t.text.name()));
-            QPalette p = mdView->palette();
-            p.setColor(QPalette::Base, t.base);
-            p.setColor(QPalette::Text, t.text);
-            mdView->setPalette(p);
+                .arg(t.bg.name(), t.fg.name()));
+            // QTextBrowser paints its *viewport*: palette + autoFill there.
+            for (QWidget *w : {static_cast<QWidget *>(mdView),
+                               mdView->viewport()}) {
+                QPalette p = w->palette();
+                p.setColor(QPalette::Base, t.bg);
+                p.setColor(QPalette::Text, t.fg);
+                p.setColor(QPalette::Window, t.bg);
+                w->setPalette(p);
+                w->setAutoFillBackground(true);
+            }
         }
     }
 
@@ -3283,7 +3297,8 @@ private:
         // -- Toolbar --------------------------------------------------------------------
         QToolBar *toolbar = addToolBar(QStringLiteral("Haupt-Symbolleiste"));
         toolbar->setMovable(false);
-        toolbar->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+        toolbar->setIconSize(QSize(16, 16));
+        toolbar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         toolbar->addAction(actNew);
         toolbar->addAction(actOpen);
         toolbar->addAction(actSave);
