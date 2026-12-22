@@ -46,6 +46,8 @@ und DLL-Hash. Für das Direct3D-11-/DirectComposition-Overlay richtet es außerd
 Das Wine-Paket ist für **Ubuntu 26.04 (resolute), amd64**, gepinnt und hash-geprüft.
 `NPPLX_WINE_RUNTIME_ROOT` kann einen vorhandenen kompatiblen Runtime-Pfad
 angeben; `NPPLX_WINE_BIN` überschreibt die Wine-Binary ausdrücklich.
+`NPPLX_WINE_LAUNCHER` kann bei einer abweichenden Installation den Pfad zum
+Python-Launcher angeben.
 
 Unter Stock-Wine 10 wurde das Plugin zwar geladen und im Menü angezeigt, aber
 `DCompositionCreateDevice` scheiterte mit `0x80004001`. Mit der verwalteten

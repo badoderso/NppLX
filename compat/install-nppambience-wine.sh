@@ -20,6 +20,15 @@ die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 for command in python3 curl sha256sum dpkg-deb; do
   command -v "$command" > /dev/null 2>&1 || die "Required command missing: $command"
 done
+LAUNCHER="${NPPLX_WINE_LAUNCHER:-}"
+if [ -z "$LAUNCHER" ] && [ -f "$HERE/npplx-notepadpp.py" ]; then
+  LAUNCHER="$HERE/npplx-notepadpp.py"
+fi
+if [ -z "$LAUNCHER" ]; then
+  LAUNCHER="$(command -v npplx-notepadpp || true)"
+fi
+[[ "$LAUNCHER" = /* && -f "$LAUNCHER" ]] \
+  || die "npplx-notepadpp launcher not found; reinstall NppLX or set NPPLX_WINE_LAUNCHER"
 for path in "$ROOT" "$RUNTIME_ROOT"; do
   [[ "$path" = /* ]] || die "Wine paths must be absolute: $path"
   [[ "$path" != "/" ]] || die "Refusing unsafe Wine root: $path"
@@ -37,6 +46,7 @@ assert_no_symlinks() {
     [ ! -L "$current" ] || die "Symlink in Wine path: $current"
   done
 }
+assert_no_symlinks "$LAUNCHER"
 assert_no_symlinks "$ROOT"
 assert_no_symlinks "$RUNTIME_ROOT"
 mkdir -p -- "$ROOT" "$(dirname "$RUNTIME_ROOT")"
@@ -117,7 +127,7 @@ with zipfile.ZipFile(archive_path) as archive:
         (output / name).write_bytes(archive.read(info))
 PY
 printf '%s  %s\n' "$AMBIENCE_DLL_SHA256" "$WORK/plugin/NppAmbience.dll" | sha256sum -c -
-NPPLX_WINE_ROOT="$ROOT" python3 "$HERE/npplx-notepadpp.py" install-plugin \
+NPPLX_WINE_ROOT="$ROOT" python3 "$LAUNCHER" install-plugin \
   "$WORK/plugin/NppAmbience.dll"
 PLUGIN_DIR="$ROOT/app/plugins/NppAmbience"
 assert_no_symlinks "$PLUGIN_DIR"

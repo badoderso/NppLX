@@ -230,6 +230,7 @@ def command_setup_ambience(_args):
     log_path = root / "ambience-setup.log"
     env = os.environ.copy()
     env["NPPLX_WINE_ROOT"] = str(root)
+    env["NPPLX_WINE_LAUNCHER"] = str(Path(__file__).resolve())
     with log_path.open("ab") as log:
         process = subprocess.Popen(
             ["bash", str(installer)], env=env, cwd=str(root),
