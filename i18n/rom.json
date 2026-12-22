@@ -1,0 +1,17 @@
+{
+  "direction": "ltr",
+  "englishName": "Romani",
+  "locale": "rom",
+  "nativeName": "Romani čhib",
+  "strings": {
+    "Ansicht": "Dikh",
+    "Ausführen": "Ker",
+    "Beenden": "Džal",
+    "Neu": "Nevo",
+    "OK": "OK",
+    "Schließen": "Phand'",
+    "Sprache": "Ćhib",
+    "Suche": "Rod",
+    "Suchen ...": "Rod..."
+  }
+}

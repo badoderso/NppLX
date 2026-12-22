@@ -1,0 +1,27 @@
+{
+  "direction": "ltr",
+  "englishName": "Upper Sorbian",
+  "locale": "hsb",
+  "nativeName": "Hornjoserbšćina",
+  "strings": {
+    "Abbrechen": "Přetorhnyć",
+    "Alles auswählen": "Wšě wuběrać",
+    "Ansicht": "Pohlad",
+    "Bearbeiten": "Wobdźěłać",
+    "Beenden": "Wujć",
+    "Datei": "Dataja",
+    "Einfügen": "Zasunyć",
+    "Hilfe": "Pomoc",
+    "Kopieren": "Kopěrować",
+    "Neu": "Nowy",
+    "OK": "OK",
+    "Schließen": "Začinić",
+    "Speichern": "Składować",
+    "Speichern unter ...": "Składować jako...",
+    "Sprache": "Rěč",
+    "Suche": "Pytanje",
+    "Suchen ...": "Pytać...",
+    "Unbenannt": "Bjez mjena",
+    "Öffnen ...": "Wočinić..."
+  }
+}

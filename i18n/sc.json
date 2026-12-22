@@ -1,0 +1,26 @@
+{
+  "direction": "ltr",
+  "englishName": "Sardinian",
+  "locale": "sc",
+  "nativeName": "Sardu",
+  "strings": {
+    "Abbrechen": "Annulare",
+    "Ansicht": "Bidere",
+    "Ausschneiden": "Taiare",
+    "Bearbeiten": "Mudare",
+    "Beenden": "Essire",
+    "Datei": "Archiviu",
+    "Drucken ...": "Istampare...",
+    "Hilfe": "Agiudu",
+    "Kopieren": "Còpia",
+    "Neu": "Nou",
+    "OK": "OK",
+    "Schließen": "Serrare",
+    "Speichern": "Sarvare",
+    "Sprache": "Limba",
+    "Suche": "Chircare",
+    "Suchen ...": "Chircare...",
+    "Unbenannt": "Sena nòmine",
+    "Öffnen ...": "Aberir..."
+  }
+}

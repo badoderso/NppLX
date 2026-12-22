@@ -1,0 +1,23 @@
+{
+  "direction": "ltr",
+  "englishName": "Greenlandic",
+  "locale": "kl",
+  "nativeName": "Kalaallisut",
+  "strings": {
+    "Abbrechen": "Unitsinneqarneq",
+    "Ansicht": "Takussaa",
+    "Bedienungsanleitung": "Atuagassiaq",
+    "Datei": "Fil",
+    "Hilfe": "Ikiuut",
+    "Kopieren": "Assiliineq",
+    "Neu": "Nutaaq",
+    "OK": "OK",
+    "Schließen": "Mata",
+    "Speichern": "Kinguinneq",
+    "Sprache": "Oqaatsit",
+    "Suche": "Ujarlerneq",
+    "Suchen ...": "Ujarlerneq...",
+    "Öffnen ...": "Amma...",
+    "Über NppLX": "NppLX pillugu"
+  }
+}

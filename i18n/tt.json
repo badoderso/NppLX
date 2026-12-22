@@ -1,0 +1,33 @@
+{
+  "direction": "ltr",
+  "englishName": "Tatar",
+  "locale": "tt",
+  "nativeName": "Татарча",
+  "strings": {
+    "Abbrechen": "Бетерү",
+    "Alles auswählen": "Барысын да сайлау",
+    "Ausschneiden": "Кисеп алу",
+    "Bearbeiten": "Төзәтү",
+    "Bedienungsanleitung": "Кулланучы кулланмасы",
+    "Beenden": "Чыгу",
+    "Datei": "Файл",
+    "Design": "Дизайн",
+    "Einfügen": "Күчермәне кертү",
+    "Ersetzen ...": "Алмаштыру ...",
+    "Handbuch durchsuchen …": "Кулланма буенча эзләү …",
+    "Hilfe": "Ярдам",
+    "Kopieren": "Күчермә алу",
+    "Neu": "Яңа",
+    "OK": "Ярый",
+    "Programmiersprache": "Программалаштыру теле",
+    "Rückgängig": "Кире кайтару",
+    "Schließen": "Ябу",
+    "Speichern": "Саклау",
+    "Speichern unter ...": "Башка исем белән сақтау ...",
+    "Sprache": "Тел",
+    "Suche": "Эзләү",
+    "Suchen ...": "Эзләү ...",
+    "Öffnen ...": "Ачу ...",
+    "Über NppLX": "NppLX турында"
+  }
+}

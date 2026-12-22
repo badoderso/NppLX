@@ -1,0 +1,22 @@
+{
+  "direction": "ltr",
+  "englishName": "Saterland Frisian",
+  "locale": "stq",
+  "nativeName": "Seeltersk",
+  "strings": {
+    "Abbrechen": "Ouobreke",
+    "Ausführen": "Uutfiere",
+    "Bearbeiten": "Bewierke",
+    "Hilfe": "Hulpe",
+    "Kopieren": "Kopierje",
+    "Neu": "Näi",
+    "OK": "OK",
+    "Schließen": "Slute",
+    "Speichern": "Bewaarje",
+    "Sprache": "Sproake",
+    "Suche": "Säike",
+    "Suchen ...": "Säike...",
+    "Öffnen ...": "Eepene...",
+    "Über NppLX": "Uur NppLX"
+  }
+}

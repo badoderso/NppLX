@@ -1,0 +1,29 @@
+{
+  "direction": "rtl",
+  "englishName": "Yiddish",
+  "locale": "yi",
+  "nativeName": "ייִדיש",
+  "strings": {
+    "Abbrechen": "אָפּזאָגן",
+    "Alles auswählen": "אויסוועלן אַלץ",
+    "Ausführen": "אויספֿירן",
+    "Ausschneiden": "אַרויסשנייַדן",
+    "Bearbeiten": "רעדאַקטירן",
+    "Bedienungsanleitung": "האַנדבוך",
+    "Datei": "טעקע",
+    "Design": "דיזײַן",
+    "Einfügen": "אַרייַנלייגן",
+    "Hilfe": "הילף",
+    "Kopieren": "קאָפּירירן",
+    "Neu": "נייַ",
+    "OK": "OK",
+    "Programmiersprache": "פּראָגראַם־שפּראַך",
+    "Schließen": "שליסן",
+    "Speichern": "אויפֿהיטן",
+    "Sprache": "שפּראַך",
+    "Suche": "זוך",
+    "Suchen ...": "זוך...",
+    "Öffnen ...": "עפֿן...",
+    "Über NppLX": "וועגן NppLX"
+  }
+}

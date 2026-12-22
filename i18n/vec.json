@@ -1,0 +1,32 @@
+{
+  "direction": "ltr",
+  "englishName": "Venetian",
+  "locale": "vec",
+  "nativeName": "Vèneto",
+  "strings": {
+    "Abbrechen": "Anułar",
+    "Ansicht": "Védar",
+    "Ausschneiden": "Tajar",
+    "Bearbeiten": "Modìfega",
+    "Beenden": "Usìr",
+    "Datei": "File",
+    "Drucken ...": "Stanpar...",
+    "Einfügen": "Incołar",
+    "Ersetzen ...": "Canbiar...",
+    "Hilfe": "Ajuto",
+    "Kopieren": "Copiar",
+    "Neu": "Novo",
+    "OK": "OK",
+    "Rückgängig": "Anułar",
+    "Schließen": "Sarar",
+    "Speichern": "Salvar",
+    "Speichern unter ...": "Salvar co nome...",
+    "Sprache": "Łéngua",
+    "Stoppen": "Fermar",
+    "Suche": "Sercar",
+    "Suchen ...": "Catar...",
+    "Unbenannt": "Sensa nome",
+    "Wiederholen": "Ripetar",
+    "Öffnen ...": "Vèrzar..."
+  }
+}

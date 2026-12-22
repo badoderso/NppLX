@@ -1,0 +1,22 @@
+{
+  "direction": "ltr",
+  "englishName": "Kalmyk",
+  "locale": "xal",
+  "nativeName": "Хальмг келн",
+  "strings": {
+    "Abbrechen": "Болих",
+    "Beenden": "Гарах",
+    "Datei": "Файл",
+    "Hilfe": "Тусламҗ",
+    "Kopieren": "Хуулбарлах",
+    "Neu": "Шин",
+    "OK": "OK",
+    "Schließen": "Хаах",
+    "Speichern": "Хадһлһах",
+    "Sprache": "Келн",
+    "Stoppen": "Болих",
+    "Suche": "Хайх",
+    "Unbenannt": "Нерн уга",
+    "Öffnen ...": "Нәх..."
+  }
+}

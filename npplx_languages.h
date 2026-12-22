@@ -1,5 +1,5 @@
 // NppLX - central language registry
-// Data-driven table of the ~100 most used programming / markup / config
+// Data-driven table of 129 programming / markup / config
 // languages: display name, QScintilla lexer, file extensions, line-comment
 // token, menu category and an optional "run" specification.
 // License: GPL-3.0-or-later
@@ -63,7 +63,7 @@ inline const std::vector<LangDef> &languages()
         // ------------------------------------------------ Skriptsprachen
         {"Python",       Lex::Python,   "py,pyw,pyi",            "#",  "Skriptsprachen", RunMode::Direct, "python3", "python:3-slim"},
         {"JavaScript",   Lex::JavaScript,"js,mjs,cjs,jsx",       "//", "Skriptsprachen", RunMode::Direct, "node",    "node:slim"},
-        {"TypeScript",   Lex::JavaScript,"ts,tsx,mts,cts",       "//", "Skriptsprachen", RunMode::Direct, "npx tsx", "node:slim"},
+        {"TypeScript",   Lex::JavaScript,"ts,tsx,mts,cts",       "//", "Skriptsprachen", RunMode::Direct, "npx --no-install tsx", "node:slim"},
         {"Bash",         Lex::Bash,     "sh,bash",               "#",  "Skriptsprachen", RunMode::Shell,  "bash",    "bash:latest"},
         {"Zsh",          Lex::Bash,     "zsh",                   "#",  "Skriptsprachen", RunMode::Shell,  "zsh",     "bash:latest"},
         {"Fish",         Lex::Bash,     "fish",                  "#",  "Skriptsprachen", RunMode::Shell,  "fish",    "bash:latest"},

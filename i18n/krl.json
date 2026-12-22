@@ -1,0 +1,31 @@
+{
+  "direction": "ltr",
+  "englishName": "Karelian",
+  "locale": "krl",
+  "nativeName": "Karjalan kieli",
+  "strings": {
+    "Abbrechen": "Peruuta",
+    "Alles auswählen": "Valitse kaikki",
+    "Ansicht": "Näytä",
+    "Ausführen": "Suorita",
+    "Ausschneiden": "Leikkaa",
+    "Bearbeiten": "Muokkaa",
+    "Bedienungsanleitung": "Käyttöopas",
+    "Beenden": "Lopeta",
+    "Datei": "Tiedosto",
+    "Einfügen": "Liitä",
+    "Ersetzen ...": "Korvoa...",
+    "Hilfe": "Ohjus",
+    "Kopieren": "Kopioi",
+    "Neu": "Uuši",
+    "OK": "OK",
+    "Programmiersprache": "Ohjelmointikieli",
+    "Rückgängig": "Kumoa",
+    "Schließen": "Sulje",
+    "Speichern": "Tallenna",
+    "Sprache": "Kieli",
+    "Suche": "Eči",
+    "Suchen ...": "Eči...",
+    "Öffnen ...": "Avua..."
+  }
+}

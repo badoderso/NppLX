@@ -1,0 +1,29 @@
+{
+  "direction": "ltr",
+  "englishName": "Neapolitan",
+  "locale": "nap",
+  "nativeName": "Napulitano",
+  "strings": {
+    "Abbrechen": "Annulla",
+    "Ansicht": "Talìa",
+    "Ausschneiden": "Taglia",
+    "Bearbeiten": "Modifeca",
+    "Beenden": "Esci",
+    "Datei": "File",
+    "Drucken ...": "Stampa...",
+    "Einfügen": "Ncolla",
+    "Hilfe": "Aiuto",
+    "Kopieren": "Copia",
+    "Neu": "Nuovo",
+    "OK": "OK",
+    "Rückgängig": "Annulla",
+    "Schließen": "Chiude",
+    "Speichern": "Sarva",
+    "Sprache": "Lengua",
+    "Stoppen": "Ferma",
+    "Suche": "Circà",
+    "Suchen ...": "Truva...",
+    "Unbenannt": "Senza nomm",
+    "Öffnen ...": "Ape..."
+  }
+}

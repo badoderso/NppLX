@@ -1,0 +1,26 @@
+{
+  "direction": "ltr",
+  "englishName": "Northern Sami",
+  "locale": "se",
+  "nativeName": "Davvisámegiella",
+  "strings": {
+    "Alles auswählen": "Vállje buot",
+    "Ansicht": "Čájat",
+    "Ausführen": "Doaimmahit",
+    "Bearbeiten": "Rigeret",
+    "Datei": "Fiila",
+    "Einfügen": "Bija sisa",
+    "Hilfe": "Veahkki",
+    "Kopieren": "Kopieret",
+    "Neu": "Ođđa",
+    "OK": "OK",
+    "Programmiersprache": "Programmeren giella",
+    "Schließen": "Giddi",
+    "Speichern": "Vurke",
+    "Sprache": "Giella",
+    "Suche": "Oza",
+    "Suchen ...": "Oza...",
+    "Öffnen ...": "Raba...",
+    "Über NppLX": "NppLX birra"
+  }
+}

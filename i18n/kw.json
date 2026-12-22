@@ -1,0 +1,19 @@
+{
+  "direction": "ltr",
+  "englishName": "Cornish",
+  "locale": "kw",
+  "nativeName": "Kernowek",
+  "strings": {
+    "Datei": "Restren",
+    "Hilfe": "Gweres",
+    "Kopieren": "Kopia",
+    "Neu": "Nowydh",
+    "OK": "OK",
+    "Schließen": "Klesa",
+    "Speichern": "Gwitha",
+    "Sprache": "Yeth",
+    "Suchen ...": "Hwilya...",
+    "Öffnen ...": "Legor...",
+    "Über NppLX": "A-dro dhe NppLX"
+  }
+}

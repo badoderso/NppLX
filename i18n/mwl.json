@@ -1,0 +1,33 @@
+{
+  "direction": "ltr",
+  "englishName": "Mirandese",
+  "locale": "mwl",
+  "nativeName": "Mirandés",
+  "strings": {
+    "Abbrechen": "Cancelar",
+    "Alles auswählen": "Selecionar todo",
+    "Ansicht": "Ber",
+    "Ausführen": "Eisecutar",
+    "Ausschneiden": "Cortar",
+    "Bearbeiten": "Eiditar",
+    "Beenden": "Salir",
+    "Datei": "Ficheiro",
+    "Drucken ...": "Amprentar...",
+    "Einfügen": "Colar",
+    "Ersetzen ...": "Substituir...",
+    "Hilfe": "Ajuda",
+    "Kopieren": "Copiar",
+    "Neu": "Nuovo",
+    "OK": "OK",
+    "Rückgängig": "Çfazer",
+    "Schließen": "Serrar",
+    "Speichern": "Guardaire",
+    "Sprache": "Lhéngua",
+    "Stoppen": "Parar",
+    "Suche": "Procurar",
+    "Suchen ...": "Achar...",
+    "Unbenannt": "Sin títalo",
+    "Wiederholen": "Refaçer",
+    "Öffnen ...": "Abrier..."
+  }
+}

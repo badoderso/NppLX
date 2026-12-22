@@ -1,0 +1,33 @@
+{
+  "direction": "ltr",
+  "englishName": "Kashubian",
+  "locale": "csb",
+  "nativeName": "Kaszëbsczi",
+  "strings": {
+    "Abbrechen": "Rezygnuj",
+    "Alles auswählen": "Wëbierz wëschëtko",
+    "Ansicht": "Ùzdrzenié",
+    "Ausführen": "Ùrëchòmi",
+    "Ausschneiden": "Wëtni",
+    "Beenden": "Wëchòdz",
+    "Datei": "Plik",
+    "Drucken ...": "Drëkùj...",
+    "Einfügen": "Wklej",
+    "Ersetzen ...": "Zamieni...",
+    "Hilfe": "Pòmòc",
+    "Kopieren": "Kòpiuj",
+    "Neu": "Nowi",
+    "OK": "OK",
+    "Rückgängig": "Cofni",
+    "Schließen": "Zamkni",
+    "Speichern": "Zapisz",
+    "Sprache": "Jãzëk",
+    "Stoppen": "Stój",
+    "Suche": "Szëkôj",
+    "Suchen ...": "Szëkôj...",
+    "Unbenannt": "Bez miana",
+    "Verwerfen": "Òdrzuc",
+    "Wiederholen": "Pòwtórz",
+    "Öffnen ...": "Òtemkni..."
+  }
+}

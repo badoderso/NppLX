@@ -1,0 +1,31 @@
+{
+  "direction": "ltr",
+  "englishName": "Extremaduran",
+  "locale": "ext",
+  "nativeName": "Estremeñu",
+  "strings": {
+    "Abbrechen": "Cancelal",
+    "Alles auswählen": "Selectional tovu",
+    "Ansicht": "Vel",
+    "Ausführen": "Ehecutal",
+    "Ausschneiden": "Cortal",
+    "Beenden": "Salil",
+    "Datei": "Archivu",
+    "Drucken ...": "Imprental...",
+    "Einfügen": "Pegal",
+    "Hilfe": "Ayua",
+    "Kopieren": "Copial",
+    "Neu": "Nuevu",
+    "OK": "OK",
+    "Rückgängig": "Deshacel",
+    "Schließen": "Cerral",
+    "Speichern": "Guardal",
+    "Sprache": "Luenga",
+    "Stoppen": "Paral",
+    "Suche": "Buscal",
+    "Suchen ...": "Hallal...",
+    "Unbenannt": "Sin títulu",
+    "Wiederholen": "Rehacel",
+    "Öffnen ...": "Abriel..."
+  }
+}

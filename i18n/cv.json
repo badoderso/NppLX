@@ -1,0 +1,20 @@
+{
+  "direction": "ltr",
+  "englishName": "Chuvash",
+  "locale": "cv",
+  "nativeName": "Чӑвашла",
+  "strings": {
+    "Beenden": "Тух",
+    "Datei": "Файл",
+    "Design": "Дизайн",
+    "Hilfe": "Пулӑшу",
+    "Neu": "Ҫӗнӗ",
+    "OK": "OK",
+    "Schließen": "Хуп",
+    "Sprache": "Чӗлхе",
+    "Suche": "Шырав",
+    "Suchen ...": "Шыра ...",
+    "Öffnen ...": "Уҫ ...",
+    "Über NppLX": "NppLX ҫинчен"
+  }
+}

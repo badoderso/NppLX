@@ -1,0 +1,33 @@
+{
+  "direction": "ltr",
+  "englishName": "Rusyn",
+  "locale": "rue",
+  "nativeName": "Русиньскый",
+  "strings": {
+    "Abbrechen": "Скасувати",
+    "Alles auswählen": "Выбрати все",
+    "Ansicht": "Вид",
+    "Ausführen": "Выконати",
+    "Ausschneiden": "Вырізати",
+    "Bearbeiten": "Правити",
+    "Beenden": "Выйти",
+    "Datei": "Файл",
+    "Drucken ...": "Друковати...",
+    "Einfügen": "Вставити",
+    "Ersetzen ...": "Змінити...",
+    "Hilfe": "Поміч",
+    "Kopieren": "Копіровати",
+    "Neu": "Новий",
+    "OK": "OK",
+    "Rückgängig": "Скасувати",
+    "Schließen": "Закрити",
+    "Speichern": "Зберегти",
+    "Sprache": "Язык",
+    "Stoppen": "Стоп",
+    "Suche": "Глядати",
+    "Suchen ...": "Глядати...",
+    "Unbenannt": "Без назвы",
+    "Wiederholen": "Повторити",
+    "Öffnen ...": "Открити..."
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "direction": "ltr",
+  "englishName": "Crimean Tatar",
+  "locale": "crh",
+  "nativeName": "Qırımtatarca",
+  "strings": {
+    "Abbrechen": "Vazgeçüv",
+    "Alles auswählen": "Episini saylav",
+    "Ansicht": "Körüntüv",
+    "Ausführen": "Başlatuv",
+    "Ausschneiden": "Kesüv",
+    "Bearbeiten": "Tüzetüv",
+    "Beenden": "Çıqış",
+    "Datei": "Fayl",
+    "Drucken ...": "Basuv...",
+    "Ersetzen ...": "Deñiştirüv...",
+    "Hilfe": "Yarım",
+    "Kopieren": "Köçürüv",
+    "Neu": "Yañı",
+    "OK": "OK",
+    "Rückgängig": "Qaytaruv",
+    "Schließen": "Qapat",
+    "Speichern": "Saqlav",
+    "Sprache": "Til",
+    "Stoppen": "Toqtatuv",
+    "Suche": "Qıdırüv",
+    "Suchen ...": "Tapuv...",
+    "Unbenannt": "Adsız",
+    "Wiederholen": "Tekrarlav",
+    "Öffnen ...": "Aç..."
+  }
+}

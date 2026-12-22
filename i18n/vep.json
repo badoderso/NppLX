@@ -1,0 +1,22 @@
+{
+  "direction": "ltr",
+  "englishName": "Veps",
+  "locale": "vep",
+  "nativeName": "Vepsän kel’",
+  "strings": {
+    "Abbrechen": "Kesketada",
+    "Ausführen": "Täutta",
+    "Bearbeiten": "Redaktiruida",
+    "Beenden": "Loptas",
+    "Datei": "Fail",
+    "Hilfe": "Abou",
+    "Kopieren": "Kopiruida",
+    "Neu": "Uz",
+    "OK": "OK",
+    "Schließen": "Sulda",
+    "Sprache": "Kel’",
+    "Suche": "Ectäs",
+    "Suchen ...": "Ectäs...",
+    "Öffnen ...": "Avata..."
+  }
+}

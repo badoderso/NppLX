@@ -1,11 +1,18 @@
 cmake_minimum_required(VERSION 3.20)
-project(npplx LANGUAGES CXX)
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/version.h" NPPLX_VERSION_LINE
+  REGEX "^#define NPPLX_VERSION ")
+string(REGEX MATCH "[0-9]+\\.[0-9]+\\.[0-9]+" NPPLX_VERSION "${NPPLX_VERSION_LINE}")
+if(NOT NPPLX_VERSION)
+  message(FATAL_ERROR "Valid NPPLX_VERSION missing from version.h")
+endif()
+project(npplx VERSION ${NPPLX_VERSION} LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC OFF)
 
-find_package(Qt6 6.2 REQUIRED COMPONENTS Widgets PrintSupport)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets PrintSupport)
 
 # QScintilla (Qt6 variant) -- tiered detection:
 # 1. pkg-config (Qt6Qscintilla or qscintilla2_qt6, depending on the distro)
@@ -37,7 +44,7 @@ if(NOT NPPLX_QSCI_TARGET)
   endif()
 endif()
 
-add_executable(npplx main.cpp)
+add_executable(npplx main.cpp i18n.cpp)
 target_link_libraries(npplx PRIVATE Qt6::Widgets Qt6::PrintSupport)
 if(NPPLX_QSCI_TARGET)
   target_link_libraries(npplx PRIVATE ${NPPLX_QSCI_TARGET})

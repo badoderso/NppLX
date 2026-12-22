@@ -41,8 +41,14 @@ int main(int argc, char *argv[])
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("NppLX-test"));
     QApplication::setOrganizationName(QStringLiteral("NppLX-test"));
-    // MainWindow uses the fixed scope NppLX/NppLX - isolate from the real session
-    QSettings(QStringLiteral("NppLX"), QStringLiteral("NppLX")).clear();
+    // MainWindow uses the fixed scope NppLX/NppLX. Redirect the complete
+    // settings scope instead of clearing the user's real configuration.
+    QTemporaryDir settingsDir;
+    if (!settingsDir.isValid())
+        return 2;
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDir.path());
+    QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, settingsDir.path());
 
     // ---- 1. Language registry -------------------------------------------
     printf("== 1. Sprach-Registry ==\n");
@@ -55,9 +61,10 @@ int main(int argc, char *argv[])
             if (QByteArray(d.exts).size() > 0) ++withExt;
             if (QByteArray(d.comment).size() > 0) ++withComment;
             if (d.run != npplx::RunMode::None) ++runnable;
-            CHECK(makeLexer(QString::fromLatin1(d.name), nullptr) != nullptr
-                      || d.lexer == npplx::Lex::None,
+            QsciLexer *lexer = makeLexer(QString::fromLatin1(d.name), nullptr);
+            CHECK(lexer != nullptr || d.lexer == npplx::Lex::None,
                   (std::string("Lexer fuer ") + d.name).c_str());
+            delete lexer;
         }
         printf("info: %zu Sprachen, %d mit Lexer, %d mit Endung, %d mit Kommentar, %d runnable\n",
                npplx::languages().size(), withLexer, withExt, withComment, runnable);
@@ -138,11 +145,18 @@ int main(int argc, char *argv[])
               "countMatches wholeword Welt == 1");
         CHECK(w.countMatches(ed, QStringLiteral("f.o"), true, false, false) == 3,
               "countMatches regex f.o == 3");
-        CHECK(w.countMatches(ed, QStringLiteral("x*"), true, false, false) >= 1,
-              "countMatches leeres regex x* terminiert");
+        CHECK(w.countMatches(ed, QStringLiteral("x*"), true, false, false)
+                  == ed->text().length() + 1,
+              "countMatches leeres regex x* zaehlt auch das Dateiende");
+        const int firstFoo = ed->text().indexOf(QStringLiteral("foo"));
         w.highlightMatches(ed, QStringLiteral("foo"), false, false, false, true);
+        CHECK(ed->SendScintilla(QsciScintillaBase::SCI_INDICATORVALUEAT,
+                                MainWindow::HL_INDICATOR, firstFoo) == 1,
+              "highlightMatches setzt den Indikator am Treffer");
         w.highlightMatches(ed, QStringLiteral("foo"), false, false, false, false);
-        CHECK(true, "highlightMatches an/aus ohne Absturz");
+        CHECK(ed->SendScintilla(QsciScintillaBase::SCI_INDICATORVALUEAT,
+                                MainWindow::HL_INDICATOR, firstFoo) == 0,
+              "highlightMatches entfernt den Indikator wieder");
     }
     // dialog-driven replaceAll
     {
@@ -203,13 +217,26 @@ int main(int argc, char *argv[])
         ed->setModified(false);
         ed->setSelection(0, 0, 0, 0);
         w.duplicateLine();
-        CHECK(ed->text() == QStringLiteral("a\na\nb\n") || ed->text() == QStringLiteral("a\nb\nb\n"),
-              "duplicateLine verdoppelt eine Zeile");
-        w.duplicateLine(); w.deleteLine();
+        CHECK(ed->text() == QStringLiteral("a\na\nb\n"),
+              "duplicateLine verdoppelt die aktuelle Zeile");
+        ed->setText(QStringLiteral("b\na\nb\n"));
+        ed->setModified(false);
+        ed->setSelection(0, 0, 0, 0);
         w.uniqueLines();
-        w.trimTrailing(); w.trimBoth();
-        w.moveLineUp(); w.moveLineDown();
-        CHECK(true, "Zeilenoperationen ohne Absturz");
+        CHECK(ed->text() == QStringLiteral("b\na\n"),
+              "uniqueLines erhaelt Reihenfolge und finales EOL");
+        ed->setText(QStringLiteral("a \nb\t\n"));
+        ed->setModified(false);
+        ed->setSelection(0, 0, 0, 0);
+        w.trimTrailing();
+        CHECK(ed->text() == QStringLiteral("a\nb\n"), "trimTrailing entfernt EOL-nahe Leerzeichen");
+        ed->setText(QStringLiteral("a\nb"));
+        ed->setModified(false);
+        ed->setSelection(0, 0, 0, 0);
+        w.moveLineDown();
+        CHECK(ed->text() == QStringLiteral("b\na"), "moveLineDown vertauscht Zeilen");
+        w.moveLineUp();
+        CHECK(ed->text() == QStringLiteral("a\nb"), "moveLineUp vertauscht Zeilen zurueck");
     }
 
     // ---- 7. Bookmarks / EOL / encoding ------------------------------------
@@ -235,7 +262,7 @@ int main(int argc, char *argv[])
     printf("== 8. Datei oeffnen/speichern ==\n");
     {
         QFile f(QStringLiteral("/tmp/npplx_test_in.py"));
-        f.open(QIODevice::WriteOnly);
+        CHECK(f.open(QIODevice::WriteOnly), "Python-Testdatei zum Schreiben geoeffnet");
         f.write("print('hello from npplx test')\n");
         f.close();
         w.openFile(QStringLiteral("/tmp/npplx_test_in.py"));
@@ -277,10 +304,12 @@ int main(int argc, char *argv[])
         }, 15000);
         CHECK(got, "Run fuehrt Python lokal aus und Output landet im Dock");
         w.actRunStop->trigger();
+        CHECK(waitFor([&] { return !w.runStopRequested && w.actRun->isEnabled(); }, 4000),
+              "Asynchroner Runner-Stopp ist vor dem naechsten Schritt abgeschlossen");
 
         // C compile+run
         QFile cf(QStringLiteral("/tmp/npplx_test.c"));
-        cf.open(QIODevice::WriteOnly);
+        CHECK(cf.open(QIODevice::WriteOnly), "C-Testdatei zum Schreiben geoeffnet");
         cf.write("#include <stdio.h>\nint main(){printf(\"C_OK_42\\n\");return 0;}\n");
         cf.close();
         w.openFile(QStringLiteral("/tmp/npplx_test.c"));
@@ -293,11 +322,13 @@ int main(int argc, char *argv[])
         }, 20000);
         CHECK(got, "Run kompiliert C und fuehrt aus");
         w.actRunStop->trigger();
+        CHECK(waitFor([&] { return !w.runStopRequested && w.actRun->isEnabled(); }, 4000),
+              "Asynchroner Runner-Stopp ist vor dem naechsten Schritt abgeschlossen");
 
         // path with spaces must not break the shell command
         QDir().mkpath(QStringLiteral("/tmp/npplx run test"));
         QFile sf(QStringLiteral("/tmp/npplx run test/mein test.py"));
-        sf.open(QIODevice::WriteOnly);
+        CHECK(sf.open(QIODevice::WriteOnly), "Python-Testdatei mit Leerzeichen geoeffnet");
         sf.write("print('SPACE_OK')\n");
         sf.close();
         w.openFile(QStringLiteral("/tmp/npplx run test/mein test.py"));
@@ -308,6 +339,8 @@ int main(int argc, char *argv[])
         }, 15000);
         CHECK(got, "Run mit Leerzeichen im Pfad funktioniert");
         w.actRunStop->trigger();
+        CHECK(waitFor([&] { return !w.runStopRequested && w.actRun->isEnabled(); }, 4000),
+              "Asynchroner Runner-Stopp ist vor dem naechsten Schritt abgeschlossen");
     }
 
     // ---- 10. Markdown render + PDF ---------------------------------------
@@ -332,7 +365,7 @@ int main(int argc, char *argv[])
     {
         w.runFindInFiles(QStringLiteral("hello from npplx test"),
                          QStringLiteral("/tmp"), QStringLiteral("*.py"), false, true);
-        QCoreApplication::processEvents();
+        CHECK(waitFor([&] { return !w.findState; }), "FindInFiles abgeschlossen");
         CHECK(w.resultsTree->topLevelItemCount() >= 1, "FindInFiles findet Treffer");
     }
 
@@ -346,7 +379,11 @@ int main(int argc, char *argv[])
             if (top != &w && top->isVisible())
                 top->close();
         QCoreApplication::processEvents();
-        CHECK(true, "keine modalen Dialoge haengen");
+        bool dialogVisible = false;
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (top != &w && top->isVisible() && qobject_cast<QDialog *>(top))
+                dialogVisible = true;
+        CHECK(!dialogVisible, "keine modalen Dialoge haengen");
     }
 
     // ---- 13. close all + shutdown ------------------------------------------
@@ -359,7 +396,8 @@ int main(int argc, char *argv[])
     for (QWidget *top : QApplication::topLevelWidgets())
         if (top->isVisible()) top->close();
     QCoreApplication::processEvents();
-    CHECK(true, "Herunterfahren ohne Absturz");
+    CHECK(w.tabs->count() == 1 && w.currentEditor() != nullptr,
+          "Shutdown hinterlaesst genau ein sauberes Dokument");
 
     printf("\n==== ERGEBNIS: %d Checks, %d Fehler ====\n", checks, failures);
     return failures ? 1 : 0;

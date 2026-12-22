@@ -1,0 +1,32 @@
+{
+  "direction": "ltr",
+  "englishName": "Luxembourgish",
+  "locale": "lb",
+  "nativeName": "Lëtzebuergesch",
+  "strings": {
+    "Abbrechen": "Ofbriechen",
+    "Alles auswählen": "Alles auswielen",
+    "Ansicht": "Vue",
+    "Ausführen": "Ausféieren",
+    "Bearbeiten": "Editéieren",
+    "Bedienungsanleitung": "Benotzerhandbuch",
+    "Beenden": "Verloossen",
+    "Datei": "Fichier",
+    "Einfügen": "Apéngen",
+    "Handbuch durchsuchen …": "Handbuch duerchsichen…",
+    "Hilfe": "Hëllef",
+    "Kopieren": "Kopéieren",
+    "Neu": "Nei",
+    "OK": "OK",
+    "Programmiersprache": "Programméiersprooch",
+    "Rückgängig": "Réckgängeg maachen",
+    "Schließen": "Zoumaachen",
+    "Speichern": "Späicheren",
+    "Speichern unter ...": "Späicheren ënnert...",
+    "Sprache": "Sprooch",
+    "Suche": "Sichen",
+    "Suchen ...": "Sichen...",
+    "Öffnen ...": "Opmaachen...",
+    "Über NppLX": "Iwwer NppLX"
+  }
+}

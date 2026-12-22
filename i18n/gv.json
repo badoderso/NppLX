@@ -1,0 +1,20 @@
+{
+  "direction": "ltr",
+  "englishName": "Manx",
+  "locale": "gv",
+  "nativeName": "Gaelg",
+  "strings": {
+    "Bearbeiten": "Reaghey",
+    "Datei": "Coadan",
+    "Hilfe": "Cooney",
+    "Kopieren": "Coppee",
+    "Neu": "Noa",
+    "OK": "OK",
+    "Schließen": "Doonee",
+    "Sprache": "Çhengey",
+    "Suche": "Ronsayn",
+    "Suchen ...": "Ronsayn...",
+    "Öffnen ...": "Foslee...",
+    "Über NppLX": "Mychione NppLX"
+  }
+}

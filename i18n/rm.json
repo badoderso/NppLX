@@ -1,0 +1,29 @@
+{
+  "direction": "ltr",
+  "englishName": "Romansh",
+  "locale": "rm",
+  "nativeName": "Rumantsch",
+  "strings": {
+    "Abbrechen": "Interrumper",
+    "Alles auswählen": "Tscherner tut",
+    "Ausführen": "Exequir",
+    "Ausschneiden": "Tagliar",
+    "Bearbeiten": "Editar",
+    "Beenden": "Finir",
+    "Datei": "Dateia",
+    "Einfügen": "Metaiver",
+    "Hilfe": "Agid",
+    "Kopieren": "Copiar",
+    "Neu": "Nov",
+    "OK": "OK",
+    "Programmiersprache": "Lingua da programmar",
+    "Schließen": "Serar",
+    "Speichern": "Salvar",
+    "Speichern unter ...": "Salvar sco...",
+    "Sprache": "Lingua",
+    "Suche": "Tschertgar",
+    "Suchen ...": "Tschertgar...",
+    "Öffnen ...": "Avrir...",
+    "Über NppLX": "Davart NppLX"
+  }
+}

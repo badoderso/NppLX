@@ -1,0 +1,29 @@
+{
+  "direction": "ltr",
+  "englishName": "Ligurian",
+  "locale": "lij",
+  "nativeName": "Lìgure",
+  "strings": {
+    "Abbrechen": "Annulla",
+    "Ansicht": "Veddi",
+    "Ausschneiden": "Taggia",
+    "Bearbeiten": "Modifica",
+    "Beenden": "Esci",
+    "Datei": "File",
+    "Drucken ...": "Stànpa...",
+    "Einfügen": "Incòlla",
+    "Hilfe": "Agìtto",
+    "Kopieren": "Còpia",
+    "Neu": "Nêuvo",
+    "OK": "OK",
+    "Rückgängig": "Annulla",
+    "Schließen": "Serra",
+    "Speichern": "Sarva",
+    "Sprache": "Lengua",
+    "Stoppen": "Fèrma",
+    "Suche": "Çèrca",
+    "Suchen ...": "Atrovâ...",
+    "Unbenannt": "Sensa nómme",
+    "Öffnen ...": "Àrvi..."
+  }
+}

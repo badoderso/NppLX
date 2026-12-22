@@ -1,0 +1,28 @@
+Datei
+Bearbeiten
+Ansicht
+Suche
+Hilfe
+Sprache
+Neu
+Öffnen ...
+Speichern
+Speichern unter ...
+Schließen
+Beenden
+Rückgängig
+Wiederholen
+Ausschneiden
+Kopieren
+Einfügen
+Alles auswählen
+Suchen ...
+Ersetzen ...
+Abbrechen
+OK
+Bedienungsanleitung
+Handbuch durchsuchen …
+Programmiersprache
+Design
+Ausführen
+Über NppLX

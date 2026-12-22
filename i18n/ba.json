@@ -1,0 +1,33 @@
+{
+  "direction": "ltr",
+  "englishName": "Bashkir",
+  "locale": "ba",
+  "nativeName": "Башҡортса",
+  "strings": {
+    "Abbrechen": "Бөтөрөү",
+    "Alles auswählen": "Барлығын һайлау",
+    "Ausschneiden": "Ҡырҡып алыу",
+    "Bearbeiten": "Төзәтеү",
+    "Bedienungsanleitung": "Ҡулланыусы ҡулланмаһы",
+    "Beenden": "Сығыу",
+    "Datei": "Файл",
+    "Design": "Дизайн",
+    "Einfügen": "Күсермәне ҡуйыу",
+    "Ersetzen ...": "Алмаштырыу ...",
+    "Handbuch durchsuchen …": "Ҡулланма буйынса эзләү …",
+    "Hilfe": "Ярдам",
+    "Kopieren": "Күсермә алыу",
+    "Neu": "Яңы",
+    "OK": "Ярай",
+    "Programmiersprache": "Программалаштырыу теле",
+    "Rückgängig": "Кире ҡайтарыу",
+    "Schließen": "Ябыү",
+    "Speichern": "Һаҡлау",
+    "Speichern unter ...": "Башҡа исем менән һаҡлау ...",
+    "Sprache": "Тел",
+    "Suche": "Эҙләү",
+    "Suchen ...": "Эҙләү ...",
+    "Öffnen ...": "Асыу ...",
+    "Über NppLX": "NppLX тураһында"
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "direction": "ltr",
+  "englishName": "Lombard",
+  "locale": "lmo",
+  "nativeName": "Lumbard",
+  "strings": {
+    "Abbrechen": "Annulla",
+    "Ansicht": "Véd",
+    "Ausschneiden": "Taià",
+    "Bearbeiten": "Modifegà",
+    "Beenden": "Andà foeura",
+    "Datei": "File",
+    "Einfügen": "Incolà",
+    "Hilfe": "Ajutt",
+    "Kopieren": "Copià",
+    "Neu": "Noeuv",
+    "OK": "OK",
+    "Rückgängig": "Annulla",
+    "Schließen": "Sarà",
+    "Speichern": "Salvà",
+    "Sprache": "Lengua",
+    "Stoppen": "Fermà",
+    "Suche": "Circà",
+    "Suchen ...": "Trovà...",
+    "Unbenannt": "Senza nomm",
+    "Öffnen ...": "Dervì..."
+  }
+}

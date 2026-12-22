@@ -1,0 +1,28 @@
+{
+  "direction": "ltr",
+  "englishName": "Lower Sorbian",
+  "locale": "dsb",
+  "nativeName": "Dolnoserbšćina",
+  "strings": {
+    "Abbrechen": "Pśetergnuś",
+    "Alles auswählen": "Wšykne wuběraś",
+    "Ansicht": "Póglěd",
+    "Bearbeiten": "Wobźěłaś",
+    "Beenden": "Wujś",
+    "Datei": "Dataja",
+    "Einfügen": "Zasunuś",
+    "Hilfe": "Pomoc",
+    "Kopieren": "Kopěrowaś",
+    "Neu": "Nowy",
+    "OK": "OK",
+    "Rückgängig": "Wróśiś",
+    "Schließen": "Zacyniś",
+    "Speichern": "Sklědowaś",
+    "Speichern unter ...": "Sklědowaś ako...",
+    "Sprache": "Rěc",
+    "Suche": "Pytaś",
+    "Suchen ...": "Pytaś...",
+    "Unbenannt": "Bjez mjenja",
+    "Öffnen ...": "Wócyniś..."
+  }
+}
