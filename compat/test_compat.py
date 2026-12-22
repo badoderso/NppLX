@@ -36,6 +36,9 @@ class CompatTests(unittest.TestCase):
         self.env["NPPLX_WINE_ROOT"] = str(self.root)
         self.env_patch = mock.patch.dict(os.environ, {"NPPLX_WINE_ROOT": str(self.root)})
         self.env_patch.start()
+        for name in ("NPPLX_WINE_BIN", "NPPLX_WINE_RUNTIME_ROOT"):
+            os.environ.pop(name, None)
+            self.env.pop(name, None)
 
     def tearDown(self):
         self.env_patch.stop()
@@ -57,7 +60,7 @@ class CompatTests(unittest.TestCase):
 
     def test_version_without_portable(self):
         result = self.run_cli("version")
-        self.assertIn("npplx-notepadpp 1.0.0", result.stdout)
+        self.assertIn("npplx-notepadpp 1.1.0", result.stdout)
         self.assertIn("not installed", result.stdout)
 
     def test_symlink_components_are_refused(self):
@@ -114,6 +117,41 @@ class CompatTests(unittest.TestCase):
         link = Path(self.temporary.name) / "LinkPlugin.dll"
         link.symlink_to(source)
         self.assertIn("Symlink", self.run_cli("install-plugin", link, expected=1).stderr)
+
+    def make_ambience(self):
+        self.make_portable()
+        plugin = self.root / "app" / "plugins" / "NppAmbience" / "NppAmbience.dll"
+        plugin.parent.mkdir(parents=True)
+        plugin.write_bytes(b"MZ NppAmbience test marker")
+        return plugin
+
+    def make_wine_runtime(self):
+        runtime = Path(self.temporary.name) / "runtime"
+        binary = runtime / "opt" / "wine-staging" / "bin" / "wine"
+        binary.parent.mkdir(parents=True)
+        binary.write_bytes(b"test wine")
+        binary.chmod(0o755)
+        return runtime, binary
+
+    def test_ambience_uses_managed_staging_runtime(self):
+        self.make_ambience()
+        runtime, binary = self.make_wine_runtime()
+        with mock.patch.dict(os.environ, {"NPPLX_WINE_RUNTIME_ROOT": str(runtime)}):
+            self.assertEqual(compat.wine_binary(), binary)
+
+    def test_ambience_missing_runtime_names_setup_command(self):
+        self.make_ambience()
+        missing = Path(self.temporary.name) / "missing-runtime"
+        with mock.patch.dict(os.environ, {"NPPLX_WINE_RUNTIME_ROOT": str(missing)}):
+            with self.assertRaisesRegex(compat.CompatError, "setup-ambience"):
+                compat.wine_binary()
+
+    def test_generic_launch_honours_explicit_wine_binary(self):
+        self.make_portable()
+        binary = Path(self.temporary.name) / "wine-custom"
+        binary.write_bytes(b"test wine")
+        with mock.patch.dict(os.environ, {"NPPLX_WINE_BIN": str(binary)}):
+            self.assertEqual(compat.wine_binary(), binary)
 
 
 if __name__ == "__main__":

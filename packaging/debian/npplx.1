@@ -1,0 +1,28 @@
+.TH NPPLX 1 "December 2026" "NppLX 1.5.0" "User Commands"
+.SH NAME
+npplx \- tabbed text editor with Markdown preview and PDF export
+.SH SYNOPSIS
+.B npplx
+.RI [ file " ...]"
+.br
+.B npplx \-\-version
+.br
+.B npplx \-\-to\-pdf
+.I input.md output.pdf
+.SH DESCRIPTION
+NppLX is a C++17/Qt6 text editor using QScintilla. It provides tabs,
+search and replace, 82 language packs, Markdown preview, PDF export and
+optional local or experimental Docker code execution.
+.SH OPTIONS
+.TP
+.B \-\-version
+Print the application version and exit.
+.TP
+.B \-\-to\-pdf
+Convert a Markdown or text file to PDF without opening the GUI.
+.SH COMPATIBILITY
+Original Notepad++ plugins run in a separate process through
+.BR npplx-notepadpp (1),
+not inside the Qt process.
+.SH SEE ALSO
+.BR npplx-notepadpp (1)

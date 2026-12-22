@@ -1,0 +1,19 @@
+Source: npplx
+Section: editors
+Priority: optional
+Maintainer: badoderso <badoderso@users.noreply.github.com>
+Build-Depends: cmake, g++, pkg-config, qt6-base-dev, libqscintilla2-qt6-dev, dpkg-dev
+Standards-Version: 4.7.2
+Homepage: https://github.com/badoderso/NppLX
+Rules-Requires-Root: no
+
+Package: npplx
+Architecture: amd64
+Depends: ${shlibs:Depends}, python3
+Suggests: wine, curl, unzip
+Description: tabbed text editor in the style of Notepad++
+ NppLX is a C++17/Qt6 editor with QScintilla, tabs, search/replace,
+ Markdown preview, PDF export and optional code execution.
+ Original Windows plugins can run in a separate portable Notepad++
+ process under Wine. Dedicated setup supports NppAmbience by Konsales
+ with a user-local Wine Staging runtime; Wine is not a sandbox.

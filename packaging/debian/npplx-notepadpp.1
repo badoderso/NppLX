@@ -1,0 +1,37 @@
+.TH NPPLX-NOTEPADPP 1 "December 2026" "NppLX 1.5.0" "User Commands"
+.SH NAME
+npplx-notepadpp \- isolated portable Notepad++ and plugin launcher
+.SH SYNOPSIS
+.B npplx-notepadpp
+.I command
+.RI [ arguments " ...]"
+.SH DESCRIPTION
+Starts official portable Notepad++ x64 in an isolated Wine prefix and
+installs original 64-bit plugin DLLs outside the NppLX Qt process.
+.SH COMMANDS
+.TP
+.B setup
+Download and verify portable Notepad++ 8.9.9.1 and initialise the prefix.
+.TP
+.B setup\-ambience
+Install the pinned NppAmbience 1.0.0 release by Konsales and its
+user-local Wine Staging 11.23 runtime with hash verification.
+.TP
+.B launch
+Start Notepad++ and any installed plugins.
+.TP
+.B install\-plugin /absolute/path/Example.dll
+Validate and atomically install one AMD64 plugin DLL.
+.TP
+.B plugins
+List installed plugin DLLs and their SHA-256 hashes.
+.TP
+.B version
+Show launcher, Notepad++, NppAmbience and Wine versions.
+.SH SECURITY
+Wine and Wine Staging are not sandboxes. Plugins receive user privileges
+and can typically access Linux files through the Z: drive. Install only
+trusted DLLs.
+.SH SEE ALSO
+.BR npplx (1),
+/usr/share/doc/npplx/README.compat.md

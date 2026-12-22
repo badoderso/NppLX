@@ -4,30 +4,55 @@ Diese Kompatibilität startet das **offizielle portable Notepad++ für Windows x
 in einem isolierten Wine-Prefix. Originale Plugin-DLLs laufen dabei im
 Windows-Notepad++-Prozess unter Wine – **nicht** im Qt-Prozess von NppLX.
 
-> **Sicherheit:** Wine ist keine Sandbox. Plugin-Code erhält Windows-
-> Benutzerrechte (im Testfenster wurde „Administrator“ angezeigt) und kann über
-> Wine-Laufwerkszuordnungen, typischerweise `Z:\`, auf dein Linux-Benutzerdateisystem
-> zugreifen. Installiere und starte nur DLLs aus vertrauenswürdigen Quellen.
+> **Sicherheit:** Wine und Wine Staging sind keine Sandbox. Plugin-Code erhält
+> Windows-Benutzerrechte (im Testfenster wurde „Administrator“ angezeigt) und
+> kann über Wine-Laufwerkszuordnungen, typischerweise `Z:\`, auf dein
+> Linux-Benutzerdateisystem zugreifen. Installiere und starte nur DLLs aus
+> vertrauenswürdigen Quellen.
 
 ## Einrichten und starten
 
-Voraussetzungen: Wine x64, Python 3, curl und unzip. Die Einrichtung benötigt
-keine Root-Rechte und verändert weder `~/.wine` noch systemweite Wine-Pfade.
+Voraussetzungen für die generische Integration: Wine x64, Python 3, curl und
+unzip. Die Einrichtung benötigt keine Root-Rechte und verändert weder `~/.wine`
+noch systemweite Wine-Pfade.
 
 ```bash
 npplx-notepadpp setup       # offiziellen Portable-Download laden und Prefix initialisieren
 npplx-notepadpp launch      # Notepad++ unter Wine starten
-npplx-notepadpp version     # Launcher-, Portable- und Wine-Version anzeigen
+npplx-notepadpp version     # Launcher-, Portable-, Plugin- und Wine-Version anzeigen
 ```
 
 Standardpfad: `~/.local/share/npplx/notepadpp-wine` mit `app/` und `prefix/`.
 `NPPLX_WINE_ROOT` kann für isolierte Tests einen anderen absoluten Pfad setzen.
 Der Installer lädt ausschließlich die festgelegte offizielle Version 8.9.9.1 und
-prüft ihren SHA-256 gegen den fest im Skript gepinnten Referenzwert. Dieser Wert
-wurde am 22.12.2026 mit dem offiziellen Release-Asset
-[`npp.8.9.9.1.checksums.sha256`](https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v8.9.9.1/npp.8.9.9.1.checksums.sha256)
-abgeglichen; zur Laufzeit ist kein zusätzlicher Digest-Download
-erforderlich.
+prüft ihren SHA-256 gegen den fest im Skript gepinnten Referenzwert.
+
+## NppAmbience von Konsales
+
+NppLX unterstützt ausdrücklich **[NppAmbience](https://github.com/Konsales/NppAmbience)**
+von **Konsales**, ein atmosphärisches Overlay-Plugin mit Licht, Schatten, Schnee,
+Pflanzen und weiteren Welten. NppAmbience steht unter **GPL-3.0-or-later**;
+Copyright (C) 2026 Konsales. NppLX bündelt die DLL nicht im Git-Repository.
+
+```bash
+npplx-notepadpp setup-ambience  # gepinntes Plugin + kompatible Wine-Laufzeit einrichten
+npplx-notepadpp launch          # Notepad++ mit NppAmbience starten
+```
+
+Das Setup lädt das originale **NppAmbience 1.0.0 x64**-Release und prüft ZIP-
+und DLL-Hash. Für das Direct3D-11-/DirectComposition-Overlay richtet es außerdem
+**Wine Staging 11.23** ausschließlich lokal unter
+`~/.local/share/npplx/wine-staging-11.23` ein; das System-Wine bleibt unverändert.
+Das Wine-Paket ist für **Ubuntu 26.04 (resolute), amd64**, gepinnt und hash-geprüft.
+`NPPLX_WINE_RUNTIME_ROOT` kann einen vorhandenen kompatiblen Runtime-Pfad
+angeben; `NPPLX_WINE_BIN` überschreibt die Wine-Binary ausdrücklich.
+
+Unter Stock-Wine 10 wurde das Plugin zwar geladen und im Menü angezeigt, aber
+`DCompositionCreateDevice` scheiterte mit `0x80004001`. Mit der verwalteten
+Wine-Staging-Laufzeit wurden `GpuDevice ready`, `Overlay attached`, das
+NppAmbience-Menü und das sichtbare Umschalten des Overlays real getestet.
+Das ist ein Nachweis für die gepinnte Plugin-/Wine-Kombination, keine Garantie
+für jede GPU, jedes Wine-Build oder jede künftige Plugin-Version.
 
 ## Einzelne 64-bit-DLL installieren
 
@@ -47,18 +72,22 @@ DLL ab. Die Kopie wird erst nach Hash-Kontrolle atomar eingesetzt.
 ## Grenzen
 
 - Unterstützt werden einzelne **64-bit-DLLs**. 32-bit-DLLs, Installer-EXEs und
-  beliebige ZIP-Pakete werden nicht ausgeführt.
+  beliebige ZIP-Pakete werden nicht ausgeführt. Das dedizierte NppAmbience-Setup
+  ist die Ausnahme und akzeptiert nur das oben gepinnte Original-Release.
 - Plugins mit zusätzlichen Abhängigkeiten oder begleitenden Dateien können
   weitere manuelle Installation nach der Notepad++-Dokumentation benötigen.
-- Wine und das jeweilige Plugin können eigene Fehler verursachen. Logs liegen
-  unter `launcher.log` und `setup.log` im Kompatibilitätsverzeichnis.
-- Eine konkrete DLL ist erst nach Installation und einem echten Start unter
-  Wine verifiziert. Der Name „Jan seins“ allein identifiziert kein Artefakt.
-  Für 1.5.0 ist ausdrücklich die generische, mit MIME Tools, Converter und
-  NppExport real geprüfte Integration der Release-Umfang; eine spezielle
-  „Jan“-DLL wird nicht als getestet dargestellt und bleibt für einen späteren
-  konkreten Test offen.
+- Wine, Wine Staging und das jeweilige Plugin können eigene Fehler verursachen.
+  Nach dem Ausschalten der NppAmbience-Effekte kann Wine das letzte Frame bis
+  zur nächsten Editor-Aktualisierung stehen lassen; Tippen oder Scrollen entfernt
+  es. Der Integrationstest löst diesen Repaint ausdrücklich aus.
+  Logs liegen unter `launcher.log`, `setup.log`, `ambience-setup.log` und
+  `plugins/Config/NppAmbience.log` im jeweiligen Kompatibilitätsverzeichnis.
+- Eine konkrete DLL ist erst nach Installation und einem echten Start verifiziert.
+  Für NppAmbience 1.0.0 mit Wine Staging 11.23 liegt dieser Nachweis vor; für
+  beliebige andere DLLs oder künftige Versionen gilt er nicht automatisch.
 
-Quellen: [Notepad++ Plugins](https://npp-user-manual.org/docs/plugins/),
+Quellen: [NppAmbience von Konsales](https://github.com/Konsales/NppAmbience),
+[Notepad++ Plugins](https://npp-user-manual.org/docs/plugins/),
 [Plugin Communication](https://npp-user-manual.org/docs/plugin-communication/),
-[offizielle Releases](https://github.com/notepad-plus-plus/notepad-plus-plus/releases).
+[offizielle Notepad++-Releases](https://github.com/notepad-plus-plus/notepad-plus-plus/releases),
+[WineHQ](https://www.winehq.org/).

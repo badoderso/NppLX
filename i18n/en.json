@@ -172,6 +172,8 @@
     "Notepad++-DLL-Plugin installieren ...": "Install Notepad++ DLL plugin ...",
     "Notepad++-Launcher wurde nicht gefunden. Bitte NppLX neu installieren.": "Notepad++ launcher was not found. Please reinstall NppLX.",
     "Notepad++-Plugin-Ordner öffnen": "Open Notepad++ plugin folder",
+    "NppAmbience (Konsales) einrichten": "Set up NppAmbience (Konsales)",
+    "NppAmbience (Konsales) starten": "Start NppAmbience (Konsales)",
     "NppLX %1 ist ein Tabbed-Texteditor im Stil von Notepad++ für Linux.\n\nSyntax-Highlighting für %2 Sprachen, optionaler Code-Runner (lokal oder im Docker-Container), erweiterte Suche/Ersetzen, Markdown-Vorschau, PDF-Export u.v.m.\n\nEditor-Komponente: Scintilla (QScintilla), UI-Framework: Qt.\n\nLizenz: GNU General Public License, Version 3 oder später (GPL-3.0-or-later). Unabhängige Neuimplementierung; kein Bestandteil von Notepad++ und von dessen Herstellern nicht unterstützt.": "NppLX %1 is a tabbed text editor in the style of Notepad++ for Linux.\n\nSyntax highlighting for %2 languages, optional code runner (local or in a Docker container), advanced search/replace, Markdown preview, PDF export and much more.\n\nEditor component: Scintilla (QScintilla), UI framework: Qt.\n\nLicense: GNU General Public License, Version 3 or later (GPL-3.0-or-later). Independent reimplementation; not part of Notepad++ and not supported by its makers.",
     "Nur in Auswahl": "In selection only",
     "Nächster / vorheriger Tab": "Next / previous tab",

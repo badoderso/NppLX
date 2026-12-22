@@ -103,7 +103,7 @@ npplx --help
 
 NppLX ships **82 JSON language packs**:
 
-- German and English cover all **301** registered UI and manual texts.
+- German and English cover all **303** registered UI and manual texts.
 - 80 additional European and other locale packs contain genuine partial
   translations. The searchable `Sprache` dialog shows every pack with its
   exact coverage percentage and supports arrow keys, Enter, Escape and
@@ -145,31 +145,40 @@ Important shortcuts include:
 NppLX optionally installs and starts the official portable Notepad++ for
 Windows x64 in an isolated Wine prefix. Original 64-bit plugin DLLs run in
 that **separate Windows process**, not inside the Qt process. The menu
-`Notepad++ (Wine)` provides setup, launch, single-DLL installation and access
-to the plugin folder:
+`Notepad++ (Wine)` provides generic setup/launch, single-DLL installation,
+access to the plugin folder, and dedicated actions for **NppAmbience by
+Konsales**:
 
 ```bash
 npplx-notepadpp setup
+npplx-notepadpp setup-ambience
 npplx-notepadpp launch
 npplx-notepadpp install-plugin /absolute/path/Example.dll
 npplx-notepadpp version
 ```
 
-The setup downloads only the pinned Notepad++ 8.9.9.1 x64 portable release and
-verifies its SHA-256 digest. See [`compat/README.md`](compat/README.md) for
-prefix location, DLL checks, logs and limitations. **Wine is not a sandbox**:
-plugins receive the Windows user's privileges and can typically access Linux
-user files through `Z:`. Install only DLLs from trusted sources. A plugin is
-considered verified only after its own installation and real Wine launch;
-plugins with companion files can require additional manual steps.
+The generic setup downloads only the pinned Notepad++ 8.9.9.1 x64 portable
+release and verifies its SHA-256 digest. `setup-ambience` additionally installs
+the pinned **NppAmbience 1.0.0** release by **Konsales** (GPL-3.0-or-later) and
+its hash-verified, user-local **Wine Staging 11.23** runtime. The real overlay,
+menu and effect toggle were tested with that combination; Stock Wine 10 could
+load the menu but not create the DirectComposition device. See
+[`compat/README.md`](compat/README.md) for sources, hashes, prefix locations,
+DLL checks, logs and limitations. **Wine is not a sandbox**: plugins receive
+the Windows user's privileges and can typically access Linux user files through
+`Z:`. Install only DLLs from trusted sources. Other plugins and future versions
+require their own real launch verification.
 
 ## Requirements
 
 Qt >= 6.5 (Widgets, PrintSupport) and QScintilla >= 2.13 (Qt6 variant);
 the QScintilla minimum is also enforced by a compile-time version guard.
 Linux with X11 or Wayland; the command-line converter also works fully headless.
-The installer requires Python 3. The optional Wine compatibility additionally
-requires Wine x64, curl and unzip.
+The installer requires Python 3. The optional generic Wine compatibility
+additionally requires Wine x64, curl and unzip. The dedicated NppAmbience setup
+uses curl, dpkg-deb and its pinned user-local Wine Staging runtime on Ubuntu
+26.04 amd64; an existing compatible runtime can be supplied with
+`NPPLX_WINE_RUNTIME_ROOT`.
 
 ## Installation
 
@@ -184,9 +193,26 @@ sudo apt install ./npplx_X.Y.Z-1_amd64.deb
 ```
 
 Check the releases page for the newest package actually published there; a
-source push does not automatically create a release asset. For the current
-source version, use `install.sh` below. Removal of a package installation:
-`sudo apt remove npplx`.
+source push does not automatically create a release asset. Removal of a
+package installation: `sudo apt remove npplx`.
+
+### Build a simple .deb yourself (Ubuntu 26.04 amd64)
+
+```bash
+packaging/build-deb.sh
+sudo apt install ./dist/npplx_1.5.0-1_amd64.deb
+# Later, without touching your documents or ~/.config/NppLX:
+sudo apt remove npplx
+```
+
+The rootless build derives runtime dependencies with `dpkg-shlibdeps` and
+creates the SHA-256 file beside the package. Wine remains optional and is not
+a hard dependency. To verify installation and removal in a disposable DPKG
+root without changing the host:
+
+```bash
+packaging/test-deb.sh dist/npplx_1.5.0-1_amd64.deb
+```
 
 ### From source (install.sh)
 
@@ -298,7 +324,7 @@ npplx --to-pdf <input-file> [output-file] [--plain]
 
 `tests/run_tests.sh` builds the test binaries and the real application, then
 runs every suite with a hard timeout. The current strict evidence run executes
-**1,579 checks with zero failures**:
+**1,583 checks with zero failures**:
 
 - 342 functional checks covering the original feature groups and GUI/tab
   management in offscreen mode
@@ -310,7 +336,7 @@ runs every suite with a hard timeout. The current strict evidence run executes
   limits, non-BMP positions, empty replacements, block comments, shortcut
   conflicts, modal keyboard navigation, EOL state, BOM errors, PDF symlinks
   and a real SIGTERM-ignoring child process
-- 463 UI/design checks for contrast (including selection and search-indicator
+- 464 UI/design checks for contrast (including selection and search-indicator
   blends), 44 px targets, slim 2 px splitter lines, toolbar/dock metrics,
   themes, Markdown rendering, searchable language selection, modal keyboard
   navigation, settings isolation
@@ -322,20 +348,22 @@ runs every suite with a hard timeout. The current strict evidence run executes
 - 39 isolated installation checks in temporary prefixes, including manifest
   updates, migration, uninstall, symlink attacks and preservation of foreign
   files; system package installation is never started by the test
-- 6 Python compatibility-launcher unit tests
+- 9 Python compatibility-launcher unit tests, including managed Wine selection for NppAmbience
 
 `tests/run_tests.sh` also runs `i18n/extract_keys.py --check` and
-`i18n/validate_packs.py`: the 301 master texts are compared with the code and
+`i18n/validate_packs.py`: the 303 master texts are compared with the code and
 all 82 packs are checked against per-file and aggregate loader limits.
 GUI, CLI and installation tests use temporary XDG config/data/cache directories;
 the C++ suites also isolate Qt's `NativeFormat` explicitly. The UI suite checks
 the resulting settings path and verifies light/dark screenshots by pixel values,
 so the developer's real configuration is not used as test input or output.
-The optional real Wine integration test is separate and is **not** included in
-the 1,579 total; enable it with `NPPLX_TEST_WINE=1`. It downloads the pinned
-portable Notepad++ and requires Wine and network access. The current evidence
-run passes this real Wine test, including the bundled MIME Tools, Converter and
-NppExport plugins; arbitrary third-party DLLs are not covered by that result.
+The optional real integration tests are separate and are **not** included in
+the 1,583 total. `NPPLX_TEST_WINE=1` checks portable Notepad++ with MIME Tools,
+Converter and NppExport. `NPPLX_TEST_AMBIENCE=1` additionally checks the pinned
+NppAmbience release with managed Wine Staging, its menu, GPU/overlay log and a
+pixel-verified effect toggle. Both require network access and their documented
+external runtime; arbitrary third-party DLLs and future plugin versions are not
+covered by those results.
 
 Reproduce the strict test build with:
 
@@ -348,7 +376,7 @@ for sanitizer runs, the verified ASan/UBSan runtime linkage. Shellcheck,
 `bash -n` and `git diff --check` are executed by the runner itself.
 
 A strict CMake Release build uses C++17 with extensions off and completes with
-`-Wall -Wextra -Wpedantic -Werror`. The same 1,579 checks also pass with
+`-Wall -Wextra -Wpedantic -Werror`. The same 1,583 checks also pass with
 AddressSanitizer, UndefinedBehaviorSanitizer and leak detection, with no
 sanitizer findings. Shellcheck and `bash -n` pass for the installation,
 compatibility and test scripts, and `git diff --check` is clean.
@@ -377,7 +405,8 @@ a promise that every device will never lag. Known limits remain:
   performed. The pack validator explicitly reports identical source values in
   partial packs for linguistic review.
 - Wine is not a sandbox, and each third-party plugin requires its own trust
-  review and real launch test.
+  review and real launch test. Wine Staging can retain NppAmbience's last frame
+  after disabling effects until the editor repaints (type or scroll).
 
 ## Third-party components
 
@@ -388,8 +417,11 @@ a promise that every device will never lag. Known limits remain:
 - [Notepad++](https://notepad-plus-plus.org) - behavior reference; the optional
   Wine setup downloads and hash-verifies the official portable Windows binary.
   No Notepad++ source code is included in this repository
-- [Wine](https://www.winehq.org) - optional external compatibility layer for
-  original Windows plugin DLLs; not bundled with NppLX
+- [NppAmbience](https://github.com/Konsales/NppAmbience) by **Konsales** -
+  GPL-3.0-or-later atmospheric Notepad++ overlay; the dedicated setup downloads
+  the pinned original release and verifies its real Wine Staging render path
+- [Wine](https://www.winehq.org) and Wine Staging - optional external
+  compatibility layers for original Windows plugin DLLs; not bundled in Git
 
 ## Contributing
 

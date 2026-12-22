@@ -365,8 +365,16 @@ static void testMainWindow(const QString &shotDir)
           "Sprachauswahl ist ein suchbarer Dialog statt 82 flacher Menueeintraege");
     CHECK(fileMenu && fileMenu->actions().count(window.actReadOnly) == 1,
           "Dateimenue enthaelt keine doppelten Action-Eintraege");
-    CHECK(wineMenu && wineMenu->actions().size() == 4,
-          "Wine-Menü bietet Setup, Start, DLL-Installation und Plugin-Ordner");
+    CHECK(wineMenu && wineMenu->actions().size() == 6,
+          "Wine-Menü bietet Setup, Start, NppAmbience, DLL-Installation und Plugin-Ordner");
+    const QList<QAction *> wineActions = wineMenu
+        ? wineMenu->actions() : QList<QAction *>();
+    const int ambienceActions = static_cast<int>(std::count_if(
+        wineActions.begin(), wineActions.end(), [](QAction *action) {
+            return action->text().contains(QStringLiteral("NppAmbience"));
+        }));
+    CHECK(ambienceActions == 2,
+          "NppAmbience von Konsales besitzt eigene Setup- und Startaktionen");
     if (wineMenu && !wineMenu->actions().isEmpty()) {
         QTemporaryDir noLauncher;
         const QByteArray oldPath = qgetenv("PATH");

@@ -3,6 +3,7 @@
 
 Original Notepad++ plugins remain Windows binaries. They run inside the
 portable Notepad++ process under Wine, never inside the Qt NppLX process.
+NppAmbience by Konsales selects its hash-pinned, user-local Wine Staging runtime.
 Only Python's standard library is used; no shell command is interpolated.
 """
 
@@ -18,7 +19,9 @@ import subprocess
 import sys
 import tempfile
 
-LAUNCHER_VERSION = "1.0.0"
+LAUNCHER_VERSION = "1.1.0"
+AMBIENCE_VERSION = "1.0.0"
+WINE_STAGING_VERSION = "11.23"
 MAX_DLL_BYTES = 64 * 1024 * 1024
 PLUGIN_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 
@@ -57,13 +60,53 @@ def wine_prefix():
     return safe_path(wine_root() / "prefix")
 
 
+def ambience_dll():
+    return safe_path(app_dir() / "plugins" / "NppAmbience" / "NppAmbience.dll")
+
+
+def ambience_installed():
+    return ambience_dll().is_file()
+
+
+def managed_wine_root():
+    configured = os.environ.get("NPPLX_WINE_RUNTIME_ROOT")
+    return safe_path(
+        configured or f"~/.local/share/npplx/wine-staging-{WINE_STAGING_VERSION}"
+    )
+
+
+def wine_binary():
+    configured = os.environ.get("NPPLX_WINE_BIN")
+    if configured:
+        binary = safe_path(configured)
+        if not binary.is_file():
+            raise CompatError(f"Configured Wine binary is not a file: {binary}")
+        return binary
+    if ambience_installed():
+        binary = safe_path(
+            managed_wine_root() / "opt" / "wine-staging" / "bin" / "wine"
+        )
+        if not binary.is_file():
+            raise CompatError(
+                f"NppAmbience requires the isolated Wine Staging {WINE_STAGING_VERSION} "
+                "runtime for DirectComposition; run npplx-notepadpp setup-ambience"
+            )
+        return binary
+    system = shutil.which("wine")
+    if not system:
+        raise CompatError("Wine is not installed")
+    return safe_path(system)
+
+
 def wine_env():
     env = os.environ.copy()
+    binary = wine_binary()
     env.update({
         "WINEPREFIX": str(ensure_directory(wine_prefix())),
         "WINEARCH": "win64",
         "WINEDLLOVERRIDES": "winemenubuilder.exe=d",
         "WINEDEBUG": "-all",
+        "PATH": str(binary.parent) + os.pathsep + env.get("PATH", ""),
     })
     return env
 
@@ -105,18 +148,24 @@ def command_version(_args):
         print(f"Notepad++ portable {version['version']}")
     else:
         print("Notepad++ portable: not installed")
-    wine = shutil.which("wine")
-    if wine:
-        try:
-            result = subprocess.run(
-                [wine, "--version"], capture_output=True, text=True,
-                timeout=10, check=False,
-            )
-            print(result.stdout.strip() or result.stderr.strip())
-        except (OSError, subprocess.TimeoutExpired) as error:
-            print(f"Wine version unavailable: {error}")
+    if ambience_installed():
+        print(f"NppAmbience {AMBIENCE_VERSION} by Konsales: installed")
     else:
-        print("Wine: not installed")
+        print("NppAmbience by Konsales: not installed")
+    try:
+        wine = wine_binary()
+    except CompatError as error:
+        print(f"Wine: {error}")
+        return 0
+    print(f"Wine binary: {wine}")
+    try:
+        result = subprocess.run(
+            [str(wine), "--version"], capture_output=True, text=True,
+            timeout=10, check=False,
+        )
+        print(result.stdout.strip() or result.stderr.strip())
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"Wine version unavailable: {error}")
     return 0
 
 
@@ -152,8 +201,40 @@ def command_setup(_args):
     return 0
 
 
+def find_ambience_installer():
+    configured = os.environ.get("NPPLX_AMBIENCE_INSTALLER")
+    script = Path(__file__).resolve().parent
+    candidates = []
+    if configured:
+        candidates.append(Path(configured))
+    candidates.extend((
+        script / "install-nppambience-wine.sh",
+        script.parent / "share" / "npplx" / "compat" / "install-nppambience-wine.sh",
+    ))
+    for candidate in candidates:
+        candidate = safe_path(candidate)
+        if candidate.is_file():
+            return candidate
+    raise CompatError("NppAmbience installer script not found")
+
+
+def command_setup_ambience(_args):
+    installer = find_ambience_installer()
+    root = ensure_directory(wine_root())
+    log_path = root / "ambience-setup.log"
+    env = os.environ.copy()
+    env["NPPLX_WINE_ROOT"] = str(root)
+    with log_path.open("ab") as log:
+        process = subprocess.Popen(
+            ["bash", str(installer)], env=env, cwd=str(root),
+            stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
+        )
+    print(f"NppAmbience setup started (PID {process.pid}); log: {log_path}")
+    return 0
+
+
 def windows_path(path, env):
-    winepath = shutil.which("winepath")
+    winepath = shutil.which("winepath", path=env.get("PATH"))
     if not winepath:
         raise CompatError("winepath is required to open documents")
     result = subprocess.run(
@@ -168,6 +249,7 @@ def windows_path(path, env):
 def command_launch(paths):
     executable = require_portable()
     root = ensure_directory(wine_root())
+    binary = wine_binary()
     env = wine_env()
     documents = []
     for value in paths:
@@ -178,7 +260,7 @@ def command_launch(paths):
     log_path = root / "launcher.log"
     with log_path.open("ab") as log:
         process = subprocess.Popen(
-            [shutil.which("wine") or "wine", str(executable), *documents],
+            [str(binary), str(executable), *documents],
             env=env, cwd=str(app_dir()), stdout=log,
             stderr=subprocess.STDOUT, start_new_session=True,
         )
@@ -293,7 +375,7 @@ def main(argv=None):
         arguments[0] = "version"
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", nargs="?", default="launch", choices=(
-        "launch", "setup", "version", "install-plugin", "plugins",
+        "launch", "setup", "setup-ambience", "version", "install-plugin", "plugins",
         "plugins-dir", "open-plugins",
     ))
     parser.add_argument("paths", nargs="*")
@@ -302,6 +384,8 @@ def main(argv=None):
         return command_version(args.paths)
     if args.command == "setup":
         return command_setup(args.paths)
+    if args.command == "setup-ambience":
+        return command_setup_ambience(args.paths)
     if args.command == "launch":
         return command_launch(args.paths)
     if args.command == "install-plugin":

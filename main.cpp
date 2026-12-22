@@ -5856,6 +5856,14 @@ private:
             I18n::t(QStringLiteral("Notepad++ mit Wine starten")));
         connect(actWineStart, &QAction::triggered, this,
                 [this] { runWineCompat({QStringLiteral("launch")}); });
+        QAction *actAmbienceSetup = menuWine->addAction(
+            I18n::t(QStringLiteral("NppAmbience (Konsales) einrichten")));
+        connect(actAmbienceSetup, &QAction::triggered, this,
+                [this] { runWineCompat({QStringLiteral("setup-ambience")}); });
+        QAction *actAmbienceStart = menuWine->addAction(
+            I18n::t(QStringLiteral("NppAmbience (Konsales) starten")));
+        connect(actAmbienceStart, &QAction::triggered, this,
+                [this] { runWineCompat({QStringLiteral("launch")}); });
         QAction *actWinePlugin = menuWine->addAction(
             I18n::t(QStringLiteral("Notepad++-DLL-Plugin installieren ...")));
         connect(actWinePlugin, &QAction::triggered, this, [this] {

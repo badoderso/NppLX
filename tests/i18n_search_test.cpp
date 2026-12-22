@@ -90,7 +90,7 @@ static void testRealPacks(const QString &root)
     printf("info: 82 Packs in %lld ms geladen\n", static_cast<long long>(reloadMs));
     CHECK(reloadMs < 2000, "Sprachpakete laden unter 2 s");
     CHECK(i18n.packs().size() == 82, "82 Sprachpakete sind auffindbar");
-    CHECK(i18n.sourceKeyCount() == 301, "301 kanonische UI-Quelltexte");
+    CHECK(i18n.sourceKeyCount() == 303, "303 kanonische UI-Quelltexte");
     const QStringList euOfficial = {
         QStringLiteral("bg"), QStringLiteral("hr"), QStringLiteral("cs"),
         QStringLiteral("da"), QStringLiteral("nl"), QStringLiteral("en"),

@@ -27,7 +27,9 @@ SCRIPT_FILES=(
     "$ROOT/install.sh"
     "$ROOT/uninstall.sh"
     "$ROOT/compat/install-notepadpp-wine.sh"
+    "$ROOT/compat/install-nppambience-wine.sh"
     "$ROOT/compat/test_wine_integration.sh"
+    "$ROOT/compat/test_ambience_integration.sh"
     "$DIR/run_tests.sh"
     "$DIR/cli_tests.sh"
     "$DIR/install_tests.sh"
@@ -181,4 +183,9 @@ if [[ "${NPPLX_TEST_WINE:-0}" == "1" ]]; then
     bash "$ROOT/compat/test_wine_integration.sh"
 else
     printf 'INFO: Wine-Integrationstest übersprungen (NPPLX_TEST_WINE=1 aktiviert ihn).\n'
+fi
+if [[ "${NPPLX_TEST_AMBIENCE:-0}" == "1" ]]; then
+    bash "$ROOT/compat/test_ambience_integration.sh"
+else
+    printf 'INFO: NppAmbience-Integrationstest übersprungen (NPPLX_TEST_AMBIENCE=1 aktiviert ihn).\n'
 fi

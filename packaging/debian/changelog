@@ -1,0 +1,7 @@
+npplx (1.5.0-1) resolute; urgency=medium
+
+  * NppLX 1.5.0 with redesigned UI, searchable language packs and Wine support.
+  * Add dedicated NppAmbience 1.0.0 setup by Konsales with Wine Staging 11.23.
+  * Add simple Debian installation and removal with desktop cache updates.
+
+ -- badoderso <badoderso@users.noreply.github.com>  Tue, 22 Dec 2026 22:00:00 +0100

@@ -28,7 +28,7 @@ Deutsche Quelltexte sind die stabilen Schlüssel. `%1` bis `%4`, Newlines sowie 
 
 ## Coverage
 
-Master: **301 Texte**; Kernliste: **28 Texte**; Pakete: **82**.
+Master: **303 Texte**; Kernliste: **28 Texte**; Pakete: **82**.
 
 | Locale | Native name | English name | Dir | Texte | Core | Coverage |
 |---|---|---|---:|---:|---:|---:|
@@ -49,10 +49,10 @@ Master: **301 Texte**; Kernliste: **28 Texte**; Pakete: **82**.
 | cv | Чӑвашла | Chuvash | ltr | 12 | 12/28 | 3% |
 | cy | Cymraeg | Welsh | ltr | 28 | 28/28 | 9% |
 | da | Dansk | Danish | ltr | 28 | 28/28 | 9% |
-| de | Deutsch | German | ltr | 301 | 28/28 | 100% |
+| de | Deutsch | German | ltr | 303 | 28/28 | 100% |
 | dsb | Dolnoserbšćina | Lower Sorbian | ltr | 20 | 19/28 | 6% |
 | el | Ελληνικά | Greek | ltr | 28 | 28/28 | 9% |
-| en | English | English | ltr | 301 | 28/28 | 100% |
+| en | English | English | ltr | 303 | 28/28 | 100% |
 | es | Español | Spanish | ltr | 28 | 28/28 | 9% |
 | et | Eesti | Estonian | ltr | 28 | 28/28 | 9% |
 | eu | Euskara | Basque | ltr | 28 | 28/28 | 9% |

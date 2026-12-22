@@ -6,3 +6,7 @@ npplx
 .DS_Store
 audit/
 main_translated.cpp
+__pycache__/
+*.pyc
+*.pyo
+dist/

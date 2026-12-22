@@ -48,7 +48,7 @@ valid_relative_path() {
   [[ "$rel" != /* && "$rel" != *//* ]] || return 1
   [[ ! "$rel" =~ (^|/)\.\.?(/|$) ]] || return 1
   case "$rel" in
-    bin/npplx|bin/npplx-notepadpp|share/applications/npplx.desktop|share/icons/hicolor/scalable/apps/npplx.svg|share/npplx/i18n/LANGPACKS.md|share/npplx/compat/install-notepadpp-wine.sh|share/npplx/compat/README.md)
+    bin/npplx|bin/npplx-notepadpp|share/applications/npplx.desktop|share/icons/hicolor/scalable/apps/npplx.svg|share/npplx/i18n/LANGPACKS.md|share/npplx/compat/install-notepadpp-wine.sh|share/npplx/compat/install-nppambience-wine.sh|share/npplx/compat/README.md)
       return 0
       ;;
     share/npplx/i18n/*.json)
@@ -342,6 +342,8 @@ main() {
   add_source_file "$SCRIPT_DIR/compat/npplx-notepadpp.py" "bin/npplx-notepadpp" 755
   add_source_file "$SCRIPT_DIR/compat/install-notepadpp-wine.sh" \
     "share/npplx/compat/install-notepadpp-wine.sh" 755
+  add_source_file "$SCRIPT_DIR/compat/install-nppambience-wine.sh" \
+    "share/npplx/compat/install-nppambience-wine.sh" 755
   add_source_file "$SCRIPT_DIR/compat/README.md" "share/npplx/compat/README.md" 644
   if [ -f "$SCRIPT_DIR/assets/npplx.svg" ]; then
     add_source_file "$SCRIPT_DIR/assets/npplx.svg" \
