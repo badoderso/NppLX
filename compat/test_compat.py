@@ -153,6 +153,17 @@ class CompatTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"NPPLX_WINE_BIN": str(binary)}):
             self.assertEqual(compat.wine_binary(), binary)
 
+    def test_system_wine_symlink_is_resolved_before_policy_check(self):
+        self.make_portable()
+        binary_dir = Path(self.temporary.name) / "bin"
+        binary_dir.mkdir()
+        actual = binary_dir / "wine-stable"
+        actual.write_bytes(b"test wine")
+        actual.chmod(0o755)
+        (binary_dir / "wine").symlink_to(actual.name)
+        with mock.patch.dict(os.environ, {"PATH": str(binary_dir)}):
+            self.assertEqual(compat.wine_binary(), actual)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -95,7 +95,13 @@ def wine_binary():
     system = shutil.which("wine")
     if not system:
         raise CompatError("Wine is not installed")
-    return safe_path(system)
+    try:
+        # Distribution wrappers such as /usr/bin/wine -> /etc/alternatives/wine
+        # are legitimate; resolve them before applying the symlink policy.
+        resolved = Path(system).resolve(strict=True)
+    except (OSError, RuntimeError) as error:
+        raise CompatError(f"Cannot resolve Wine binary {system}: {error}") from error
+    return safe_path(resolved)
 
 
 def wine_env():

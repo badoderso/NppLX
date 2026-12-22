@@ -324,7 +324,7 @@ npplx --to-pdf <input-file> [output-file] [--plain]
 
 `tests/run_tests.sh` builds the test binaries and the real application, then
 runs every suite with a hard timeout. The current strict evidence run executes
-**1,583 checks with zero failures**:
+**1,584 checks with zero failures**:
 
 - 342 functional checks covering the original feature groups and GUI/tab
   management in offscreen mode
@@ -348,7 +348,7 @@ runs every suite with a hard timeout. The current strict evidence run executes
 - 39 isolated installation checks in temporary prefixes, including manifest
   updates, migration, uninstall, symlink attacks and preservation of foreign
   files; system package installation is never started by the test
-- 9 Python compatibility-launcher unit tests, including managed Wine selection for NppAmbience
+- 10 Python compatibility-launcher unit tests, including managed Wine selection and distribution symlink resolution
 
 `tests/run_tests.sh` also runs `i18n/extract_keys.py --check` and
 `i18n/validate_packs.py`: the 303 master texts are compared with the code and
@@ -358,7 +358,7 @@ the C++ suites also isolate Qt's `NativeFormat` explicitly. The UI suite checks
 the resulting settings path and verifies light/dark screenshots by pixel values,
 so the developer's real configuration is not used as test input or output.
 The optional real integration tests are separate and are **not** included in
-the 1,583 total. `NPPLX_TEST_WINE=1` checks portable Notepad++ with MIME Tools,
+the 1,584 total. `NPPLX_TEST_WINE=1` checks portable Notepad++ with MIME Tools,
 Converter and NppExport. `NPPLX_TEST_AMBIENCE=1` additionally checks the pinned
 NppAmbience release with managed Wine Staging, its menu, GPU/overlay log and a
 pixel-verified effect toggle. Both require network access and their documented
@@ -376,7 +376,7 @@ for sanitizer runs, the verified ASan/UBSan runtime linkage. Shellcheck,
 `bash -n` and `git diff --check` are executed by the runner itself.
 
 A strict CMake Release build uses C++17 with extensions off and completes with
-`-Wall -Wextra -Wpedantic -Werror`. The same 1,583 checks also pass with
+`-Wall -Wextra -Wpedantic -Werror`. The same 1,584 checks also pass with
 AddressSanitizer, UndefinedBehaviorSanitizer and leak detection, with no
 sanitizer findings. Shellcheck and `bash -n` pass for the installation,
 compatibility and test scripts, and `git diff --check` is clean.
