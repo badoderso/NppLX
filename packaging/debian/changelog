@@ -1,3 +1,16 @@
+npplx (1.6.0-1) resolute; urgency=medium
+
+  * Complete modern desktop UI redesign with crisp proportions, 9 cohesive
+    theme palettes, curated AA-contrast syntax highlighting (including
+    Markdown, Diff, JSON, YAML, CSS), custom vector icons, slim scrollbars,
+    tight splitters, flush editor/tabs, and polished Markdown preview.
+  * Fix Scintilla BGR/RGB color swap, bookmark margin mask, line-number
+    gutter toggle/auto-width, permanent horizontal scrollbar, read-only
+    replaceAll freeze, duplicateLine EOF bug, regex replaceOne context,
+    null guards, multi-cursor editing, drag-and-drop, and tab context menu.
+
+ -- badoderso <badoderso@users.noreply.github.com>  Fri, 25 Dec 2026 00:30:00 +0100
+
 npplx (1.5.0-1) resolute; urgency=medium
 
   * NppLX 1.5.0 with redesigned UI, searchable language packs and Wine support.

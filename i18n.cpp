@@ -154,13 +154,15 @@ void I18n::reload()
             const QString path = dir.filePath(fileName);
             QFile file(path);
             const qint64 fileBytes = file.size();
+            if (fileBytes > MaxPackBytes)
+                continue;
             if (fileBytes > 0)
                 totalBytes += fileBytes;
             if (totalBytes > MaxTotalPackBytes) {
                 limitsReached = true;
                 break;
             }
-            if (fileBytes > MaxPackBytes || !file.open(QIODevice::ReadOnly))
+            if (!file.open(QIODevice::ReadOnly))
                 continue;
             const QByteArray data = file.read(MaxPackBytes + 1);
             if (data.size() > MaxPackBytes)

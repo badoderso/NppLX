@@ -40,7 +40,8 @@ done
 [ -x "$ROOT/usr/share/npplx/compat/install-nppambience-wine.sh" ]
 PACK_COUNT="$(find "$ROOT/usr/share/npplx/i18n" -maxdepth 1 -type f -name '*.json' | wc -l)"
 [ "$PACK_COUNT" -eq 82 ] || { printf 'FAIL language pack count: %s\n' "$PACK_COUNT" >&2; exit 1; }
-"$ROOT/usr/bin/npplx" --version | grep -q '^NppLX 1\.5\.0$'
+EXPECTED_VER="$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+' "$(dirname "$0")/../version.h" | head -n1)"
+"$ROOT/usr/bin/npplx" --version | grep -q "^NppLX ${EXPECTED_VER//./\\.}$"
 NPPLX_WINE_ROOT="$ROOT/wine" "$ROOT/usr/bin/npplx-notepadpp" version > "$WORK/launcher-version.log"
 grep -q 'npplx-notepadpp 1.1.0' "$WORK/launcher-version.log"
 grep -q 'Notepad++ portable: not installed' "$WORK/launcher-version.log"

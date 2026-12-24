@@ -110,7 +110,7 @@ inline const std::vector<LangDef> &languages()
         {"JSON",         Lex::JSON,     "json,jsonc,ipynb,geojson", "//", "Web & Markup", RunMode::None, "",        "node:slim"},
         {"JSON5",        Lex::JSON,     "json5",                 "//", "Web & Markup", RunMode::None, "",        ""},
         {"YAML",         Lex::YAML,     "yaml,yml",              "#",  "Web & Markup", RunMode::None, "",         ""},
-        {"Markdown",     Lex::Markdown, "md,markdown,mdx",       "<!--", "Web & Markup", RunMode::None, "",       ""},
+        {"Markdown",     Lex::Markdown, "md,markdown,mdx,mdown,mkd", "<!--", "Web & Markup", RunMode::None, "",       ""},
         {"QML",          Lex::JavaScript,"qml",                 "//", "Web & Markup", RunMode::None, "",         ""},
         {"Vue",          Lex::HTML,     "vue",                   "<!--", "Web & Markup", RunMode::None, "",       ""},
         {"Svelte",       Lex::HTML,     "svelte",                "<!--", "Web & Markup", RunMode::None, "",       ""},
@@ -171,7 +171,7 @@ inline const std::vector<LangDef> &languages()
         {"Intel HEX",    Lex::IntelHex, "ihex,igh",              "",   "Daten & Konfiguration", RunMode::None, "",     ""},
         {"TekHex",       Lex::TekHex,   "tek",                   "",   "Daten & Konfiguration", RunMode::None, "",     ""},
         {"S-Record",     Lex::SRec,     "srec,mot,s19,s28,s37",  "",   "Daten & Konfiguration", RunMode::None, "",     ""},
-        {"Logdatei",     Lex::None,     "log,txt",               "",   "Daten & Konfiguration", RunMode::None, "",     ""},
+        {"Logdatei",     Lex::None,     "log",                   "",   "Daten & Konfiguration", RunMode::None, "",     ""},
 
         // ------------------------------------------------ Build & DevOps
         {"Makefile",     Lex::Makefile, "mak,mk",                "#",  "Build & DevOps", RunMode::None, "",          ""},

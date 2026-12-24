@@ -59,8 +59,10 @@
 #include <QProcess>
 #include <QRadioButton>
 #include <QSaveFile>
+#include <QProxyStyle>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QScrollBar>
 #include <QSet>
 #include <QSettings>
 #include <QShortcut>
@@ -71,6 +73,7 @@
 #include <QStringEncoder>
 #include <QStringList>
 #include <QStyle>
+#include <QStyleOption>
 #include <QTabWidget>
 #include <QTabBar>
 #include <QTextBrowser>
@@ -172,74 +175,8 @@ const int FindChunkMs = 8;
 const int RunTimeoutMs = 60000;
 
 // ---------------------------------------------------------------------------
-// Syntax color roles. Each role maps to a (dark, light) color pair.
-// ---------------------------------------------------------------------------
-
-QColor roleColor(const std::string &role, bool dark)
-{
-    static const std::unordered_map<std::string,
-                                    std::pair<const char *, const char *>> M = {
-        {"comment",   {"#9DBB88", "#008000"}},
-        {"string",    {"#CE9178", "#A31515"}},
-        {"number",    {"#B5CEA8", "#087443"}},
-        {"keyword",   {"#7FB3E8", "#0000FF"}},
-        {"type",      {"#4EC9B0", "#1F6F8B"}},
-        {"operator",  {"#D4D4D4", "#1D1D1F"}},
-        {"tag",       {"#7FB3E8", "#A31515"}},
-        {"preproc",   {"#D7A9D7", "#0000FF"}},
-        {"decorator", {"#D787D7", "#AF00D7"}},
-        {"error",     {"#FF8A80", "#CD3131"}},
-        {"label",     {"#D7A9D7", "#800080"}},
-        {"regex",     {"#E5A3A3", "#811F3F"}},
-        {"default",   {"#D4D4D4", "#1D1D1F"}},
-    };
-    const auto it = M.find(role);
-    if (it == M.end())
-        return QColor(dark ? "#D4D4D4" : "#1D1D1F");
-    return QColor(dark ? it->second.first : it->second.second);
-}
-
-// Classify a Scintilla style of a lexer into a color role using the lexer's
-// own style description ("Comment", "String", "Keyword", ...). This works
-// generically for every QScintilla lexer, so all ~100 languages get a
-// sensible dark-theme coloring without per-lexer style tables.
-std::string roleForStyleDescription(const QString &desc)
-{
-    const QString d = desc.toLower();
-    if (d.contains(QLatin1String("comment")) || d.contains(QLatin1String("doc comment")))
-        return "comment";
-    if (d.contains(QLatin1String("string")) || d.contains(QLatin1String("character"))
-        || d.contains(QLatin1String("verbatim")) || d.contains(QLatin1String("triple")))
-        return "string";
-    if (d.contains(QLatin1String("number")))
-        return "number";
-    if (d.contains(QLatin1String("keyword")) || d.contains(QLatin1String("word")))
-        return "keyword";
-    if (d.contains(QLatin1String("class")) || d.contains(QLatin1String("type"))
-        || d.contains(QLatin1String("interface")) || d.contains(QLatin1String("struct"))
-        || d.contains(QLatin1String("enum")))
-        return "type";
-    if (d.contains(QLatin1String("operator")))
-        return "operator";
-    if (d.contains(QLatin1String("tag")) || d.contains(QLatin1String("attribute"))
-        || d.contains(QLatin1String("entity")))
-        return "tag";
-    if (d.contains(QLatin1String("preprocessor")) || d.contains(QLatin1String("directive")))
-        return "preproc";
-    if (d.contains(QLatin1String("decorator")) || d.contains(QLatin1String("annotation")))
-        return "decorator";
-    if (d.contains(QLatin1String("error")) || d.contains(QLatin1String("bad")))
-        return "error";
-    if (d.contains(QLatin1String("label")))
-        return "label";
-    if (d.contains(QLatin1String("regex")))
-        return "regex";
-    return "default";
-}
-
-// ---------------------------------------------------------------------------
 // Editor themes define document colors. Shared chrome tokens keep menus,
-// toolbars, docks and dialogs consistent in light and dark mode.
+// toolbars, docks and dialogs cohesive in every light and dark theme.
 // ---------------------------------------------------------------------------
 
 struct Theme {
@@ -250,7 +187,7 @@ struct Theme {
 };
 
 struct Chrome {
-    QColor window, panel, raised, text, secondary, border, controlBorder;
+    QColor window, panel, raised, gutter, text, secondary, border, controlBorder;
     QColor accent, accentText, hover, selected, selectedText;
     QColor primary, primaryText, code, table;
 };
@@ -259,81 +196,249 @@ const std::vector<Theme> &themes()
 {
     static const std::vector<Theme> T = {
         {"light", "Hell", false,
-         QColor("#FFFFFF"), QColor("#1D1D1F"), QColor("#1D1D1F"),
-         QColor("#F0F0F2"), QColor("#3A6EA8"), QColor("#F5F5F7"),
-         QColor("#8E8E93"), QColor("#6E6E73")},
+         QColor("#FFFFFF"), QColor("#1F2328"), QColor("#1F2328"),
+         QColor("#F3F5F8"), QColor("#CFE2FA"), QColor("#1B2430"),
+         QColor("#828E9E"), QColor("#5B6573")},
         {"dark", "Dunkel", true,
-         QColor("#1C1C20"), QColor("#F5F5F7"), QColor("#F5F5F7"),
-         QColor("#26262B"), QColor("#4F83E0"), QColor("#101114"),
-         QColor("#6E6E73"), QColor("#98989D")},
+         QColor("#1E2128"), QColor("#E4E7EC"), QColor("#60A5FA"),
+         QColor("#262A34"), QColor("#2D4F7C"), QColor("#F3F6FA"),
+         QColor("#6E788A"), QColor("#8B95A7")},
         {"monokai", "Monokai", true,
          QColor("#272822"), QColor("#F8F8F2"), QColor("#F8F8F2"),
-         QColor("#3E3D32"), QColor("#4F83E0"), QColor("#101114"),
-         QColor("#8F8A7A"), QColor("#A8A49A")},
+         QColor("#32332B"), QColor("#49483E"), QColor("#F8F8F2"),
+         QColor("#8C8A78"), QColor("#A8A593")},
         {"dracula", "Dracula", true,
          QColor("#282A36"), QColor("#F8F8F2"), QColor("#F8F8F2"),
-         QColor("#44475A"), QColor("#4F83E0"), QColor("#101114"),
-         QColor("#6272A4"), QColor("#AAB4D8")},
+         QColor("#323546"), QColor("#44475A"), QColor("#F8F8F2"),
+         QColor("#7886B3"), QColor("#9AA6D1")},
         {"nord", "Nord", true,
-         QColor("#2E3440"), QColor("#D8DEE9"), QColor("#ECEFF4"),
-         QColor("#3B4252"), QColor("#4F83E0"), QColor("#101114"),
-         QColor("#7B88A1"), QColor("#9AA7B8")},
+         QColor("#2E3440"), QColor("#E5E9F0"), QColor("#88C0D0"),
+         QColor("#373E4D"), QColor("#434C5E"), QColor("#ECEFF4"),
+         QColor("#7B88A1"), QColor("#9BA8BD")},
         {"solarized-light", "Solarized Hell", false,
-         QColor("#FDF6E3"), QColor("#586E75"), QColor("#073642"),
-         QColor("#EEE8D5"), QColor("#3A6EA8"), QColor("#F5F5F7"),
-         QColor("#7A8F92"), QColor("#586E75")},
+         QColor("#FDF6E3"), QColor("#475B62"), QColor("#073642"),
+         QColor("#EEE8D5"), QColor("#D6CFC0"), QColor("#073642"),
+         QColor("#7B8E91"), QColor("#586E75")},
         {"gruvbox-dark", "Gruvbox Dunkel", true,
-         QColor("#282828"), QColor("#EBDBB2"), QColor("#EBDBB2"),
-         QColor("#32302F"), QColor("#4F83E0"), QColor("#101114"),
-         QColor("#7C6F64"), QColor("#A89984")},
+         QColor("#282828"), QColor("#EBDBB2"), QColor("#FABD2F"),
+         QColor("#32302F"), QColor("#504945"), QColor("#FBF1C7"),
+         QColor("#928374"), QColor("#B0A18C")},
         {"gruvbox-light", "Gruvbox Hell", false,
-         QColor("#FDFAF2"), QColor("#3C3836"), QColor("#3C3836"),
-         QColor("#EEE5CF"), QColor("#3A6EA8"), QColor("#F5F5F7"),
-         QColor("#8C7A64"), QColor("#6F5F4B")},
+         QColor("#FBF1C7"), QColor("#3C3836"), QColor("#3C3836"),
+         QColor("#EFE4BA"), QColor("#D5C4A1"), QColor("#282828"),
+         QColor("#83735E"), QColor("#665C54")},
         {"solarized-dark", "Solarized Dunkel", true,
-         QColor("#002B36"), QColor("#93A1A1"), QColor("#FDF6E3"),
-         QColor("#073642"), QColor("#4F83E0"), QColor("#101114"),
-         QColor("#73A3AD"), QColor("#93A1A1")},
+         QColor("#002B36"), QColor("#A5B2B2"), QColor("#FDF6E3"),
+         QColor("#073642"), QColor("#144957"), QColor("#FDF6E3"),
+         QColor("#6E949E"), QColor("#8FA0A1")},
     };
     return T;
 }
 
+const Theme &themeByKey(const QString &key)
+{
+    for (const Theme &t : themes())
+        if (key == QLatin1String(t.key))
+            return t;
+    return themes().front();
+}
+
 Chrome chromeFor(const Theme &theme)
 {
-    Chrome chrome;
-    if (theme.dark) {
-        chrome = {
-            QColor("#141417"), QColor("#1C1C20"), QColor("#26262B"),
-            QColor("#F5F5F7"), QColor("#98989D"), QColor("#3A3A40"),
-            QColor("#6E6E73"), QColor("#0A84FF"), QColor("#8FCBFF"),
-            QColor("#26262B"), QColor("#17324A"), QColor("#D6E9FF"),
-            QColor("#0A84FF"), QColor("#101114"), QColor("#26262B"),
-            QColor("#2C2C31")
-        };
-    } else {
-        chrome = {
-            QColor("#F5F5F7"), QColor("#FFFFFF"), QColor("#ECECF0"),
-            QColor("#1D1D1F"), QColor("#6E6E73"), QColor("#D8D8DC"),
-            QColor("#86868B"), QColor("#007AFF"), QColor("#0060DF"),
-            QColor("#E8E8ED"), QColor("#E5F0FF"), QColor("#004B8D"),
-            QColor("#0060DF"), QColor("#FFFFFF"), QColor("#F0F0F2"),
-            QColor("#EFEFF1")
-        };
-    }
     const QString key = QLatin1String(theme.key);
-    if (key != QLatin1String("light") && key != QLatin1String("dark")) {
-        // Keep document and chrome on the same surface instead of forcing
-        // every alternative theme through the default light/dark panel.
-        chrome.panel = theme.bg;
-        chrome.text = theme.fg;
-        chrome.secondary = theme.foldFg;
-        chrome.controlBorder = theme.edge;
-        chrome.selected = theme.selBg;
-        chrome.selectedText = theme.selFg;
-        chrome.code = theme.caretLine;
-        chrome.table = theme.caretLine;
+    if (key == QLatin1String("light")) {
+        return {
+            QColor("#F3F4F6"), QColor("#FFFFFF"), QColor("#EAECEF"), QColor("#F8F9FB"),
+            QColor("#1F2328"), QColor("#5B6573"), QColor("#D8DCE3"), QColor("#7E8897"),
+            QColor("#2563EB"), QColor("#1D4ED8"),
+            QColor("#E5E9F0"), QColor("#DBEAFE"), QColor("#1E3A8A"),
+            QColor("#1D4ED8"), QColor("#FFFFFF"), QColor("#F1F4F8"), QColor("#EEF1F6")
+        };
     }
-    return chrome;
+    if (key == QLatin1String("dracula")) {
+        return {
+            QColor("#1E1F29"), QColor("#282A36"), QColor("#21222C"), QColor("#242632"),
+            QColor("#F8F8F2"), QColor("#9AA6D1"), QColor("#383A4A"), QColor("#707A9E"),
+            QColor("#BD93F9"), QColor("#BD93F9"),
+            QColor("#343746"), QColor("#44475A"), QColor("#F8F8F2"),
+            QColor("#6D28D9"), QColor("#FFFFFF"), QColor("#313444"), QColor("#2F3242")
+        };
+    }
+    if (key == QLatin1String("nord")) {
+        return {
+            QColor("#242933"), QColor("#2E3440"), QColor("#282E3A"), QColor("#2B303B"),
+            QColor("#E5E9F0"), QColor("#9BA8BD"), QColor("#3B4252"), QColor("#7B88A1"),
+            QColor("#88C0D0"), QColor("#88C0D0"),
+            QColor("#373E4D"), QColor("#434C5E"), QColor("#ECEFF4"),
+            QColor("#2B6A85"), QColor("#FFFFFF"), QColor("#363D4B"), QColor("#343B49")
+        };
+    }
+    if (key == QLatin1String("monokai")) {
+        return {
+            QColor("#1D1E19"), QColor("#272822"), QColor("#22231E"), QColor("#23241E"),
+            QColor("#F8F8F2"), QColor("#A8A593"), QColor("#3C3D35"), QColor("#8C8A78"),
+            QColor("#A6E22E"), QColor("#A6E22E"),
+            QColor("#34352C"), QColor("#49483E"), QColor("#F8F8F2"),
+            QColor("#4D7C0F"), QColor("#FFFFFF"), QColor("#31322A"), QColor("#2E2F28")
+        };
+    }
+    if (key == QLatin1String("gruvbox-dark")) {
+        return {
+            QColor("#1D2021"), QColor("#282828"), QColor("#222222"), QColor("#242424"),
+            QColor("#EBDBB2"), QColor("#B0A18C"), QColor("#3C3836"), QColor("#928374"),
+            QColor("#FABD2F"), QColor("#FABD2F"),
+            QColor("#363331"), QColor("#504945"), QColor("#FBF1C7"),
+            QColor("#B45309"), QColor("#FFFFFF"), QColor("#32302F"), QColor("#302E2C")
+        };
+    }
+    if (key == QLatin1String("gruvbox-light")) {
+        return {
+            QColor("#F0E6C8"), QColor("#FBF1C7"), QColor("#F2E8CA"), QColor("#F5EBC2"),
+            QColor("#3C3836"), QColor("#665C54"), QColor("#D5C4A1"), QColor("#83735E"),
+            QColor("#AF3A03"), QColor("#9D0006"),
+            QColor("#E8DCBA"), QColor("#D5C4A1"), QColor("#282828"),
+            QColor("#AF3A03"), QColor("#FFFFFF"), QColor("#EFE4BA"), QColor("#ECE0B4")
+        };
+    }
+    if (key == QLatin1String("solarized-light")) {
+        return {
+            QColor("#EEE8D5"), QColor("#FDF6E3"), QColor("#F2ECDA"), QColor("#F7F0DC"),
+            QColor("#475B62"), QColor("#4A5E65"), QColor("#D8D0BB"), QColor("#67797C"),
+            QColor("#268BD2"), QColor("#1A5E91"),
+            QColor("#E6DFCC"), QColor("#D6CFC0"), QColor("#073642"),
+            QColor("#1A5E91"), QColor("#FFFFFF"), QColor("#EEE8D5"), QColor("#EAE3CE")
+        };
+    }
+    if (key == QLatin1String("solarized-dark")) {
+        return {
+            QColor("#001F27"), QColor("#002B36"), QColor("#00242E"), QColor("#002630"),
+            QColor("#A5B2B2"), QColor("#8FA0A1"), QColor("#0E414E"), QColor("#6E949E"),
+            QColor("#2AA198"), QColor("#4EC5BC"),
+            QColor("#083B48"), QColor("#144957"), QColor("#FDF6E3"),
+            QColor("#156B75"), QColor("#FFFFFF"), QColor("#073642"), QColor("#06333E")
+        };
+    }
+    // Default: refined Dark Graphite
+    return {
+        QColor("#16181D"), QColor("#1E2128"), QColor("#1A1D23"), QColor("#1B1E25"),
+        QColor("#E4E7EC"), QColor("#8B95A7"), QColor("#2B303B"), QColor("#6E788A"),
+        QColor("#60A5FA"), QColor("#7CB8FF"),
+        QColor("#272B35"), QColor("#2D4F7C"), QColor("#F3F6FA"),
+        QColor("#2563EB"), QColor("#FFFFFF"), QColor("#262A34"), QColor("#242831")
+    };
+}
+
+// ---------------------------------------------------------------------------
+// Syntax color roles — curated per theme, every token WCAG AA (>= 4.5:1).
+// ---------------------------------------------------------------------------
+
+QColor roleColor(const std::string &role, const Theme &theme)
+{
+    const QString key = QLatin1String(theme.key);
+    struct Palette {
+        const char *comment, *string_, *number, *keyword, *type, *op;
+        const char *tag, *preproc, *decorator, *error, *label, *regex, *def;
+    };
+    Palette p;
+    if (key == QLatin1String("dracula")) {
+        p = {"#9AA6D1", "#F1FA8C", "#C6A4FA", "#FF79C6", "#50FA7B", "#F8F8F2",
+             "#8BE9FD", "#FF79C6", "#FFB86C", "#FF6E6E", "#BD93F9", "#F1FA8C", "#F8F8F2"};
+    } else if (key == QLatin1String("nord")) {
+        p = {"#9BA8BD", "#A3BE8C", "#D09FB9", "#88C0D0", "#8FBCBB", "#E5E9F0",
+             "#88C0D0", "#EBCB8B", "#EBCB8B", "#F08C96", "#A3BE8C", "#EBCB8B", "#E5E9F0"};
+    } else if (key == QLatin1String("monokai")) {
+        p = {"#A8A593", "#E6DB74", "#C6A4FA", "#FF6E99", "#66D9EF", "#F8F8F2",
+             "#FF6E99", "#A6E22E", "#FD971F", "#FF7575", "#A6E22E", "#E6DB74", "#F8F8F2"};
+    } else if (key == QLatin1String("gruvbox-dark")) {
+        p = {"#B0A18C", "#B8BB26", "#D3869B", "#FB7B67", "#8EC07C", "#EBDBB2",
+             "#83A598", "#FABD2F", "#FE8019", "#FF7D7D", "#FABD2F", "#B8BB26", "#EBDBB2"};
+    } else if (key == QLatin1String("solarized-dark")) {
+        p = {"#8FA0A1", "#4EC5BC", "#E097BA", "#9DB832", "#E5B53B", "#A5B2B2",
+             "#66B5F2", "#EB8A60", "#E5B53B", "#F57D7B", "#4EC5BC", "#EB8A60", "#A5B2B2"};
+    } else if (key == QLatin1String("light")) {
+        p = {"#57606A", "#0A6640", "#953800", "#1D4ED8", "#6F42C1", "#1F2328",
+             "#116329", "#8250DF", "#9A6700", "#CF222E", "#8250DF", "#0A3069", "#1F2328"};
+    } else if (key == QLatin1String("gruvbox-light")) {
+        p = {"#665C54", "#4E680D", "#8F3F71", "#9D0006", "#076678", "#3C3836",
+             "#076678", "#AF3A03", "#9F5B00", "#9D0006", "#6A650B", "#356849", "#3C3836"};
+    } else if (key == QLatin1String("solarized-light")) {
+        p = {"#586E75", "#1F6F69", "#A6326E", "#1A5E91", "#6C4FB3", "#475B62",
+             "#1A5E91", "#9D4214", "#7D5D00", "#B42B28", "#4D6600", "#9D4214", "#475B62"};
+    } else {
+        // Default: refined Dark Graphite
+        p = {"#8B95A7", "#98D19A", "#F2BA7B", "#7CB8FF", "#5CD6C6", "#E4E7EC",
+             "#7CB8FF", "#C9A0FF", "#F2BA7B", "#FF8A80", "#C9A0FF", "#E5A3A3", "#E4E7EC"};
+    }
+    if (role == "comment")   return QColor(p.comment);
+    if (role == "string")    return QColor(p.string_);
+    if (role == "number")    return QColor(p.number);
+    if (role == "keyword")   return QColor(p.keyword);
+    if (role == "type")      return QColor(p.type);
+    if (role == "operator")  return QColor(p.op);
+    if (role == "tag")       return QColor(p.tag);
+    if (role == "preproc")   return QColor(p.preproc);
+    if (role == "decorator") return QColor(p.decorator);
+    if (role == "error")     return QColor(p.error);
+    if (role == "label")     return QColor(p.label);
+    if (role == "regex")     return QColor(p.regex);
+    return QColor(p.def);
+}
+
+QColor roleColor(const std::string &role, bool dark)
+{
+    return roleColor(role, themeByKey(dark ? QStringLiteral("dark")
+                                           : QStringLiteral("light")));
+}
+
+// Classify a Scintilla style of a lexer into a color role using the lexer's
+// own style description. Covers code lexers, Markdown, Diff, JSON, YAML, CSS.
+std::string roleForStyleDescription(const QString &desc)
+{
+    const QString d = desc.toLower();
+    if (d.contains(QLatin1String("comment")) || d.contains(QLatin1String("doc comment"))
+        || d.contains(QLatin1String("blockquote")) || d == QLatin1String("quote"))
+        return "comment";
+    if (d.contains(QLatin1String("string")) || d.contains(QLatin1String("character"))
+        || d.contains(QLatin1String("verbatim")) || d.contains(QLatin1String("triple"))
+        || d.contains(QLatin1String("code")) || d.contains(QLatin1String("prechar")))
+        return "string";
+    if (d.contains(QLatin1String("number")) || d.contains(QLatin1String("added"))
+        || d.contains(QLatin1String("plus")))
+        return "number";
+    if (d.contains(QLatin1String("header")) || d.contains(QLatin1String("position")))
+        return "keyword";
+    if (d.contains(QLatin1String("strong")) || d.contains(QLatin1String("bold")))
+        return "type";
+    if (d.contains(QLatin1String("emphasis")) || d.contains(QLatin1String("em"))
+        || d.contains(QLatin1String("decorator")) || d.contains(QLatin1String("annotation")))
+        return "decorator";
+    if (d.contains(QLatin1String("link")) || d.contains(QLatin1String("uri"))
+        || d.contains(QLatin1String("tag")) || d.contains(QLatin1String("attribute"))
+        || d.contains(QLatin1String("entity")) || d.contains(QLatin1String("property"))
+        || d.contains(QLatin1String("key")) || d.contains(QLatin1String("target"))
+        || d.contains(QLatin1String("section")) || d.contains(QLatin1String("variable")))
+        return "tag";
+    if (d.contains(QLatin1String("keyword")) || d.contains(QLatin1String("word")))
+        return "keyword";
+    if (d.contains(QLatin1String("class")) || d.contains(QLatin1String("type"))
+        || d.contains(QLatin1String("interface")) || d.contains(QLatin1String("struct"))
+        || d.contains(QLatin1String("enum")))
+        return "type";
+    if (d.contains(QLatin1String("operator")) || d.contains(QLatin1String("list"))
+        || d.contains(QLatin1String("rule")) || d.contains(QLatin1String("hr")))
+        return "operator";
+    if (d.contains(QLatin1String("preprocessor")) || d.contains(QLatin1String("directive"))
+        || d.contains(QLatin1String("pseudo")))
+        return "preproc";
+    if (d.contains(QLatin1String("error")) || d.contains(QLatin1String("bad"))
+        || d.contains(QLatin1String("deleted")) || d.contains(QLatin1String("minus"))
+        || d.contains(QLatin1String("strike")))
+        return "error";
+    if (d.contains(QLatin1String("label")))
+        return "label";
+    if (d.contains(QLatin1String("regex")))
+        return "regex";
+    return "default";
 }
 
 double relativeLuminance(const QColor &color)
@@ -357,238 +462,332 @@ double contrastRatio(const QColor &first, const QColor &second)
 
 QIcon tabCloseIcon(const Theme &theme)
 {
-    QPixmap pixmap(48, 48);
+    QPixmap pixmap(24, 24);
     pixmap.setDevicePixelRatio(2.0);
     pixmap.fill(Qt::transparent);
     QPainter painter(&pixmap);
     painter.setRenderHint(QPainter::Antialiasing, true);
-    painter.setPen(QPen(chromeFor(theme).secondary, 2.0,
+    painter.setPen(QPen(chromeFor(theme).secondary, 1.3,
                         Qt::SolidLine, Qt::RoundCap));
-    painter.drawLine(QPointF(5.0, 5.0), QPointF(19.0, 19.0));
-    painter.drawLine(QPointF(19.0, 5.0), QPointF(5.0, 19.0));
+    painter.drawLine(QPointF(3.0, 3.0), QPointF(9.0, 9.0));
+    painter.drawLine(QPointF(9.0, 3.0), QPointF(3.0, 9.0));
     return QIcon(pixmap);
 }
 
-enum class ToolbarIcon { New, Open, Save, SaveAll, Find, Replace, Run, Stop };
+QIcon dockControlIcon(bool isClose, bool isFloating, const Theme &theme)
+{
+    QPixmap pixmap(28, 28);
+    pixmap.setDevicePixelRatio(2.0);
+    pixmap.fill(Qt::transparent);
+    QPainter p(&pixmap);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.setPen(QPen(chromeFor(theme).secondary, 1.3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.setBrush(Qt::NoBrush);
+    if (isClose) {
+        p.drawLine(QPointF(3.5, 3.5), QPointF(10.5, 10.5));
+        p.drawLine(QPointF(10.5, 3.5), QPointF(3.5, 10.5));
+    } else if (isFloating) {
+        p.drawRoundedRect(QRectF(2.5, 4.5, 7.0, 7.0), 1.0, 1.0);
+        p.drawPolyline(QPolygonF() << QPointF(5.0, 4.5) << QPointF(5.0, 2.5)
+                                   << QPointF(11.5, 2.5) << QPointF(11.5, 9.0)
+                                   << QPointF(9.5, 9.0));
+    } else {
+        p.drawRoundedRect(QRectF(2.5, 2.5, 9.0, 9.0), 1.5, 1.5);
+        p.drawLine(QPointF(2.5, 5.2), QPointF(11.5, 5.2));
+    }
+    return QIcon(pixmap);
+}
+
+enum class ToolbarIcon {
+    New, Open, Save, SaveAll, Undo, Redo, Cut, Copy, Paste,
+    Find, Replace, Wrap, Markdown, Run, Stop
+};
 
 QIcon toolbarIcon(ToolbarIcon kind, const Theme &theme)
 {
     const Chrome chrome = chromeFor(theme);
-    const QColor foreground = kind == ToolbarIcon::Run
-        ? chrome.accent : chrome.text;
-    QPixmap pixmap(64, 64);
+    const QColor fg = kind == ToolbarIcon::Run ? chrome.accent
+                    : kind == ToolbarIcon::Stop ? roleColor("error", theme)
+                    : chrome.text;
+    QPixmap pixmap(32, 32);
     pixmap.setDevicePixelRatio(2.0);
     pixmap.fill(Qt::transparent);
-    QPainter painter(&pixmap);
-    painter.setRenderHint(QPainter::Antialiasing, true);
-    painter.setPen(QPen(foreground, 2.0, Qt::SolidLine,
-                        Qt::RoundCap, Qt::RoundJoin));
-    painter.setBrush(Qt::NoBrush);
+    QPainter p(&pixmap);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.setPen(QPen(fg, 1.35, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.setBrush(Qt::NoBrush);
 
-    const auto saveGlyph = [&painter] {
-        painter.drawRoundedRect(QRectF(6.0, 5.0, 20.0, 22.0), 2.0, 2.0);
-        painter.drawRect(QRectF(10.0, 5.0, 11.0, 7.0));
-        painter.drawRoundedRect(QRectF(10.0, 18.0, 12.0, 9.0), 1.0, 1.0);
-        painter.drawLine(QPointF(13.0, 21.0), QPointF(19.0, 21.0));
-    };
     switch (kind) {
     case ToolbarIcon::New:
-        painter.drawRoundedRect(QRectF(8.0, 3.0, 16.0, 26.0), 2.0, 2.0);
-        painter.drawPolyline(QPolygonF() << QPointF(18.0, 3.0)
-                                         << QPointF(24.0, 9.0)
-                                         << QPointF(18.0, 9.0)
-                                         << QPointF(18.0, 3.0));
-        painter.drawLine(QPointF(12.0, 16.0), QPointF(20.0, 16.0));
-        painter.drawLine(QPointF(12.0, 21.0), QPointF(20.0, 21.0));
+        p.drawPolyline(QPolygonF() << QPointF(3.5, 1.8) << QPointF(9.5, 1.8)
+                                   << QPointF(12.5, 4.8) << QPointF(12.5, 14.2)
+                                   << QPointF(3.5, 14.2) << QPointF(3.5, 1.8));
+        p.drawPolyline(QPolygonF() << QPointF(9.3, 1.8) << QPointF(9.3, 5.0)
+                                   << QPointF(12.5, 5.0));
+        p.drawLine(QPointF(6.0, 9.2), QPointF(10.0, 9.2));
+        p.drawLine(QPointF(8.0, 7.2), QPointF(8.0, 11.2));
         break;
     case ToolbarIcon::Open:
-        painter.drawPolyline(QPolygonF() << QPointF(3.0, 9.0)
-                                         << QPointF(12.0, 9.0)
-                                         << QPointF(15.0, 13.0)
-                                         << QPointF(29.0, 13.0)
-                                         << QPointF(27.0, 27.0)
-                                         << QPointF(5.0, 27.0)
-                                         << QPointF(3.0, 9.0));
-        painter.drawLine(QPointF(5.0, 17.0), QPointF(28.0, 17.0));
+        p.drawPolyline(QPolygonF() << QPointF(1.8, 4.0) << QPointF(6.0, 4.0)
+                                   << QPointF(7.4, 5.6) << QPointF(14.2, 5.6)
+                                   << QPointF(13.4, 13.0) << QPointF(2.6, 13.0)
+                                   << QPointF(1.8, 4.0));
         break;
     case ToolbarIcon::Save:
-        saveGlyph();
+        p.drawRoundedRect(QRectF(2.5, 2.2, 11.0, 11.6), 1.4, 1.4);
+        p.drawRect(QRectF(5.0, 2.2, 5.5, 4.0));
+        p.drawRect(QRectF(4.8, 9.2, 6.4, 4.6));
         break;
     case ToolbarIcon::SaveAll:
-        painter.save();
-        painter.translate(3.0, 3.0);
-        saveGlyph();
-        painter.restore();
-        painter.save();
-        painter.translate(-3.0, -3.0);
-        saveGlyph();
-        painter.restore();
+        p.drawPolyline(QPolygonF() << QPointF(5.0, 2.0) << QPointF(13.5, 2.0)
+                                   << QPointF(13.5, 10.5));
+        p.drawRoundedRect(QRectF(2.2, 4.4, 9.2, 9.6), 1.2, 1.2);
+        p.drawRect(QRectF(4.2, 4.4, 4.6, 3.2));
+        p.drawLine(QPointF(4.4, 11.2), QPointF(9.0, 11.2));
+        break;
+    case ToolbarIcon::Undo:
+        p.drawPolyline(QPolygonF() << QPointF(5.5, 3.5) << QPointF(2.2, 6.8)
+                                   << QPointF(5.5, 10.1));
+        p.drawArc(QRectF(2.8, 6.8, 10.8, 7.2), 180 * 16, -155 * 16);
+        break;
+    case ToolbarIcon::Redo:
+        p.drawPolyline(QPolygonF() << QPointF(10.5, 3.5) << QPointF(13.8, 6.8)
+                                   << QPointF(10.5, 10.1));
+        p.drawArc(QRectF(2.4, 6.8, 10.8, 7.2), 0, 155 * 16);
+        break;
+    case ToolbarIcon::Cut:
+        p.drawEllipse(QPointF(4.4, 11.6), 2.0, 2.0);
+        p.drawEllipse(QPointF(11.6, 11.6), 2.0, 2.0);
+        p.drawLine(QPointF(5.8, 10.2), QPointF(12.2, 2.8));
+        p.drawLine(QPointF(10.2, 10.2), QPointF(3.8, 2.8));
+        break;
+    case ToolbarIcon::Copy:
+        p.drawRoundedRect(QRectF(5.4, 4.6, 8.2, 9.4), 1.2, 1.2);
+        p.drawPolyline(QPolygonF() << QPointF(10.6, 4.6) << QPointF(10.6, 2.0)
+                                   << QPointF(2.6, 2.0) << QPointF(2.6, 11.4)
+                                   << QPointF(5.4, 11.4));
+        break;
+    case ToolbarIcon::Paste:
+        p.drawRoundedRect(QRectF(3.0, 3.5, 10.0, 10.8), 1.2, 1.2);
+        p.drawRoundedRect(QRectF(5.6, 1.8, 4.8, 2.8), 0.8, 0.8);
+        p.drawLine(QPointF(5.2, 8.0), QPointF(10.8, 8.0));
+        p.drawLine(QPointF(5.2, 10.8), QPointF(9.2, 10.8));
         break;
     case ToolbarIcon::Find:
-        painter.drawEllipse(QPointF(13.0, 13.0), 8.0, 8.0);
-        painter.drawLine(QPointF(19.0, 19.0), QPointF(28.0, 28.0));
+        p.drawEllipse(QPointF(6.8, 6.8), 4.2, 4.2);
+        p.drawLine(QPointF(10.0, 10.0), QPointF(13.8, 13.8));
         break;
     case ToolbarIcon::Replace:
-        painter.drawLine(QPointF(4.0, 10.0), QPointF(27.0, 10.0));
-        painter.drawPolyline(QPolygonF() << QPointF(21.0, 4.0)
-                                         << QPointF(27.0, 10.0)
-                                         << QPointF(21.0, 16.0));
-        painter.drawLine(QPointF(28.0, 22.0), QPointF(5.0, 22.0));
-        painter.drawPolyline(QPolygonF() << QPointF(11.0, 16.0)
-                                         << QPointF(5.0, 22.0)
-                                         << QPointF(11.0, 28.0));
+        p.drawLine(QPointF(2.4, 5.2), QPointF(13.2, 5.2));
+        p.drawPolyline(QPolygonF() << QPointF(10.6, 2.8) << QPointF(13.4, 5.2)
+                                   << QPointF(10.6, 7.6));
+        p.drawLine(QPointF(13.6, 10.8), QPointF(2.8, 10.8));
+        p.drawPolyline(QPolygonF() << QPointF(5.4, 8.4) << QPointF(2.6, 10.8)
+                                   << QPointF(5.4, 13.2));
+        break;
+    case ToolbarIcon::Wrap:
+        p.drawLine(QPointF(2.2, 3.6), QPointF(13.8, 3.6));
+        p.drawLine(QPointF(2.2, 7.8), QPointF(11.8, 7.8));
+        p.drawArc(QRectF(9.6, 7.8, 4.0, 4.4), 90 * 16, -180 * 16);
+        p.drawPolyline(QPolygonF() << QPointF(10.2, 10.6) << QPointF(8.6, 12.2)
+                                   << QPointF(10.2, 13.6));
+        p.drawLine(QPointF(2.2, 12.2), QPointF(6.4, 12.2));
+        break;
+    case ToolbarIcon::Markdown:
+        p.drawRoundedRect(QRectF(1.6, 3.2, 12.8, 9.6), 1.5, 1.5);
+        p.drawPolyline(QPolygonF() << QPointF(3.6, 10.2) << QPointF(3.6, 5.8)
+                                   << QPointF(5.6, 8.4) << QPointF(7.6, 5.8)
+                                   << QPointF(7.6, 10.2));
+        p.drawLine(QPointF(10.8, 5.8), QPointF(10.8, 10.2));
+        p.drawPolyline(QPolygonF() << QPointF(9.2, 8.6) << QPointF(10.8, 10.2)
+                                   << QPointF(12.4, 8.6));
         break;
     case ToolbarIcon::Run:
-        painter.setBrush(foreground);
-        painter.drawPolygon(QPolygonF() << QPointF(10.0, 5.0)
-                                        << QPointF(27.0, 16.0)
-                                        << QPointF(10.0, 27.0));
+        p.setBrush(fg);
+        p.drawPolygon(QPolygonF() << QPointF(4.2, 2.8)
+                                  << QPointF(13.0, 8.0)
+                                  << QPointF(4.2, 13.2));
         break;
     case ToolbarIcon::Stop:
-        painter.setBrush(foreground);
-        painter.drawRoundedRect(QRectF(8.0, 8.0, 16.0, 16.0), 2.0, 2.0);
+        p.setBrush(fg);
+        p.drawRoundedRect(QRectF(3.8, 3.8, 8.4, 8.4), 1.2, 1.2);
         break;
     }
     return QIcon(pixmap);
 }
 
-const Theme &themeByKey(const QString &key)
+// Lightweight QProxyStyle (no Q_OBJECT) painting crisp HiDPI vector checkmarks
+// and radio dots so checked indicators always read cleanly across themes.
+class DesktopCheckStyle final : public QProxyStyle
 {
-    for (const Theme &t : themes())
-        if (key == QLatin1String(t.key))
-            return t;
-    return themes().front();
-}
+public:
+    explicit DesktopCheckStyle(QStyle *base = nullptr) : QProxyStyle(base) {}
+
+    void drawPrimitive(PrimitiveElement element, const QStyleOption *option,
+                       QPainter *painter, const QWidget *widget = nullptr) const override
+    {
+        if (element == PE_IndicatorCheckBox && option) {
+            const bool checked = option->state & State_On;
+            const bool hover = option->state & State_MouseOver;
+            const QColor accent = option->palette.color(QPalette::Highlight);
+            const QColor panel = option->palette.color(QPalette::Base);
+            const QColor border = hover ? accent : option->palette.color(QPalette::Mid);
+            painter->save();
+            painter->setRenderHint(QPainter::Antialiasing, true);
+            const QRectF r = QRectF(option->rect).adjusted(1.0, 1.0, -1.0, -1.0);
+            painter->setPen(QPen(checked ? accent : border, 1.2));
+            painter->setBrush(checked ? accent : panel);
+            painter->drawRoundedRect(r, 3.0, 3.0);
+            if (checked) {
+                painter->setPen(QPen(option->palette.color(QPalette::HighlightedText),
+                                     1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                painter->drawPolyline(QPolygonF()
+                    << QPointF(r.left() + r.width() * 0.22, r.top() + r.height() * 0.54)
+                    << QPointF(r.left() + r.width() * 0.43, r.top() + r.height() * 0.76)
+                    << QPointF(r.left() + r.width() * 0.78, r.top() + r.height() * 0.26));
+            }
+            painter->restore();
+            return;
+        }
+        if (element == PE_IndicatorRadioButton && option) {
+            const bool checked = option->state & State_On;
+            const bool hover = option->state & State_MouseOver;
+            const QColor accent = option->palette.color(QPalette::Highlight);
+            const QColor panel = option->palette.color(QPalette::Base);
+            const QColor border = hover ? accent : option->palette.color(QPalette::Mid);
+            painter->save();
+            painter->setRenderHint(QPainter::Antialiasing, true);
+            const QRectF r = QRectF(option->rect).adjusted(1.0, 1.0, -1.0, -1.0);
+            painter->setPen(QPen(checked ? accent : border, 1.2));
+            painter->setBrush(panel);
+            painter->drawEllipse(r);
+            if (checked) {
+                painter->setPen(Qt::NoPen);
+                painter->setBrush(accent);
+                painter->drawEllipse(r.center(), r.width() * 0.28, r.height() * 0.28);
+            }
+            painter->restore();
+            return;
+        }
+        QProxyStyle::drawPrimitive(element, option, painter, widget);
+    }
+};
 
 QString appStyleSheet(const Theme &theme)
 {
     const Chrome c = chromeFor(theme);
     QString s = QStringLiteral(R"qss(
 QMainWindow, QDialog { background-color: @window@; }
-QMainWindow::separator { background: @control@; width: 2px; height: 2px;
-                         padding: 21px; border: none; background-clip: content; }
+QMainWindow::separator { background: @border@; width: 4px; height: 4px; border: none; }
 QMainWindow::separator:hover { background: @accent@; }
 QWidget { color: @text@; }
 QLabel { color: @text@; background: transparent; }
-QMenuBar { background-color: @window@; color: @text@; padding: 0 12px;
-           border-bottom: 1px solid @border@; }
-QMenuBar::item { padding: 13px 14px; margin: 2px 4px; min-height: 44px;
-                 border: 1px solid transparent; border-radius: 8px; }
-QMenuBar::item:selected { background-color: @hover@; color: @text@;
-                          border-color: @border@; }
-QMenu { background-color: @panel@; color: @text@; border: 1px solid @control@;
-        border-radius: 12px; padding: 8px; }
-QMenu::item { min-height: 28px; padding: 8px 16px; border: 1px solid transparent;
-              border-radius: 4px; }
+
+QMenuBar { background-color: @window@; color: @text@; padding: 0 6px;
+           border-bottom: 1px solid @border@; spacing: 2px; }
+QMenuBar::item { padding: 4px 10px; margin: 2px 0; border-radius: 4px; }
+QMenuBar::item:selected { background-color: @hover@; color: @text@; }
+QMenu { background-color: @raised@; color: @text@; border: 1px solid @border@;
+        border-radius: 6px; padding: 4px; }
+QMenu::item { padding: 5px 24px 5px 10px; border-radius: 4px; }
 QMenu::item:selected { background-color: @selected@; color: @selectedtext@; }
 QMenu::item:disabled { color: @secondary@; }
-QMenu::indicator { width: 20px; height: 20px; margin-left: 4px; }
-QMenu::separator { height: 1px; background: @border@; margin: 4px 8px; }
-QToolBar { background-color: @window@; border: none;
-           border-bottom: 1px solid @border@; spacing: 8px; padding: 8px; }
-QToolBar::separator { background: @border@; width: 1px; height: 32px; margin: 8px 4px; }
-QToolButton { background-color: transparent; color: @text@;
-              border: 1px solid transparent; border-radius: 8px;
-              padding: 8px; margin: 0; min-width: 44px; min-height: 44px; }
-QToolButton:hover { background-color: @hover@; border-color: @border@; }
-QToolButton:pressed, QToolButton:checked { background-color: @selected@;
-                                           color: @selectedtext@; }
-QToolButton:focus { border: 2px solid @accent@; padding: 7px; }
-QToolButton:disabled { color: @secondary@; background: transparent; }
-QToolBar#mainToolBar { padding: 10px 12px; spacing: 12px; min-height: 64px; }
-QToolBar#mainToolBar::separator { width: 1px; height: 44px; margin: 10px 6px; }
-QToolBar#mainToolBar QToolButton { padding: 8px 14px; min-width: 52px;
-              min-height: 48px; border-radius: 8px; font-weight: 500; }
-QToolBar#mainToolBar QToolButton:focus { padding: 7px 13px; }
-QTabWidget::pane { background-color: @panel@; border: 1px solid @border@;
-                   border-top: none; border-radius: 0 0 16px 16px; padding: 8px; }
-QTabBar { background-color: @window@; min-height: 48px; }
-QTabBar::tab { background-color: transparent; color: @secondary@;
-               border: 1px solid transparent; border-bottom: none;
-               border-radius: 8px 8px 0 0; padding: 0 14px;
-               min-width: 80px; max-width: 240px; min-height: 47px;
-               margin: 0 6px 0 0; }
+QMenu::separator { height: 1px; background: @border@; margin: 4px 6px; }
+
+QToolBar#mainToolBar { background-color: @window@; border: none;
+           border-bottom: 1px solid @border@; spacing: 2px; padding: 3px 6px;
+           min-height: 34px; }
+QToolBar#mainToolBar::separator { background: @border@; width: 1px;
+           height: 18px; margin: 5px 6px; }
+QToolBar#mainToolBar QToolButton { background: transparent; color: @text@;
+           border: 1px solid transparent; border-radius: 5px;
+           padding: 4px; margin: 0; min-width: 26px; min-height: 26px; }
+QToolBar#mainToolBar QToolButton:hover { background-color: @hover@; }
+QToolBar#mainToolBar QToolButton:pressed,
+QToolBar#mainToolBar QToolButton:checked { background-color: @selected@;
+           color: @selectedtext@; border-color: @accent@; }
+QToolBar#mainToolBar QToolButton:disabled { color: @secondary@; }
+
+QTabWidget::pane { background-color: @panel@; border: none;
+           border-top: 1px solid @border@; padding: 0; margin: 0; border-radius: 0; }
+QTabBar { background-color: @window@; min-height: 30px; }
+QTabBar::tab { background-color: @raised@; color: @secondary@;
+           border: none; border-right: 1px solid @border@;
+           border-top: 2px solid transparent;
+           padding: 0 10px 0 12px; min-width: 84px; max-width: 240px;
+           min-height: 30px; margin: 0; }
 QTabBar::tab:selected { background-color: @panel@; color: @text@;
-                        border-color: @border@; border-top: 2px solid @accent@;
-                        border-bottom-color: @panel@; }
+           border-top: 2px solid @accent@; font-weight: 500; }
 QTabBar::tab:hover:!selected { background-color: @hover@; color: @text@; }
-QTabBar::tab:focus { border: 2px solid @accent@; }
+
 QDockWidget { background-color: @panel@; color: @text@;
-              border: 1px solid @border@; border-radius: 16px; padding: 8px; }
-QWidget#dockTitleBar { background-color: @raised@; min-height: 56px;
-              border-bottom: 1px solid @border@; border-radius: 8px 8px 0 0; }
+           border: 1px solid @border@; border-radius: 0; padding: 0; }
+QWidget#dockTitleBar { background-color: @raised@; min-height: 30px;
+           border-bottom: 1px solid @border@; border-radius: 0; }
 QWidget#dockTitleBar QLabel, QLabel#dockTitleLabel {
-              color: @text@; background: transparent; font-weight: 600; }
-QToolButton#dockTitleButton { background: transparent;
-              border: 1px solid transparent; border-radius: 8px;
-              padding: 10px; margin: 0; }
-QToolButton#dockTitleButton:hover { background-color: @hover@; border-color: @border@; }
-QToolButton#dockTitleButton:focus { border: 2px solid @accent@; padding: 9px; }
-QPushButton#dockActionButton { min-width: 64px; min-height: 44px;
-              padding: 8px 12px; border-radius: 8px; }
-QTextBrowser#markdownView { background-color: @panel@;
-              border: 1px solid @border@; border-radius: 0 0 8px 8px; padding: 0; }
+           color: @secondary@; background: transparent;
+           font-size: 11px; font-weight: 600; }
+QToolButton#dockTitleButton { background: transparent; border: none;
+           border-radius: 4px; padding: 3px; min-width: 22px; min-height: 22px; }
+QToolButton#dockTitleButton:hover { background-color: @hover@; }
+QPushButton#dockActionButton { min-width: 44px; min-height: 22px;
+           padding: 2px 10px; border-radius: 4px; font-size: 11px; font-weight: 600; }
+QTextBrowser#markdownView { background-color: @panel@; border: none; padding: 0; }
+
 QStatusBar { background-color: @window@; color: @secondary@;
-             border-top: 1px solid @border@; padding: 0 12px; min-height: 38px; }
+           border-top: 1px solid @border@; padding: 0 8px;
+           min-height: 24px; max-height: 26px; font-size: 11.5px; }
 QStatusBar::item { border: none; border-left: 1px solid @border@; }
-QStatusBar QLabel { color: @secondary@; background: transparent; padding: 0 4px; }
-QStatusBar QLabel#statusPos { color: @text@; font-weight: 600; }
+QStatusBar QLabel { color: @secondary@; background: transparent; padding: 0 8px; }
+QStatusBar QLabel#statusPos { color: @text@; font-weight: 500; }
+
 QLineEdit, QPlainTextEdit, QTextEdit, QTextBrowser, QTreeWidget, QListWidget,
 QComboBox, QSpinBox, QDoubleSpinBox { background-color: @panel@; color: @text@;
-             border: 1px solid @control@; border-radius: 8px; padding: 8px;
-             selection-background-color: @selected@; selection-color: @selectedtext@; }
+           border: 1px solid @border@; border-radius: 4px; padding: 4px 8px;
+           selection-background-color: @selected@; selection-color: @selectedtext@; }
 QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus, QTextBrowser:focus,
 QTreeWidget:focus, QListWidget:focus, QComboBox:focus, QSpinBox:focus,
-QDoubleSpinBox:focus { border: 2px solid @accent@; padding: 7px; }
-QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: top right;
-                       width: 44px; border: none; }
-QTreeWidget, QListWidget { padding: 0; }
-QTreeWidget:focus, QListWidget:focus { padding: 0; }
-QTreeWidget::item, QListWidget::item { min-height: 28px; padding: 8px;
-                                       border-radius: 4px; }
+QDoubleSpinBox:focus { border-color: @accent@; }
+QPlainTextEdit { border: none; border-radius: 0; }
+QTreeWidget, QListWidget { padding: 0; border-radius: 0; border: none; }
+QTreeWidget::item, QListWidget::item { min-height: 22px; padding: 3px 6px; }
 QTreeWidget::item:selected, QListWidget::item:selected { background-color: @selected@;
-                                       color: @selectedtext@; }
-QHeaderView::section { background-color: @raised@; color: @text@; border: none;
-             border-right: 1px solid @border@; border-bottom: 1px solid @border@;
-             min-height: 28px; padding: 8px; font-weight: 600; }
+           color: @selectedtext@; }
+QHeaderView::section { background-color: @raised@; color: @secondary@; border: none;
+           border-right: 1px solid @border@; border-bottom: 1px solid @border@;
+           min-height: 24px; padding: 3px 8px; font-weight: 600; font-size: 11px; }
+
 QPushButton { background-color: @raised@; color: @text@;
-              border: 1px solid @control@; border-radius: 8px;
-              padding: 8px 16px; min-height: 44px; }
-QPushButton:hover { background-color: @hover@; border-color: @accent@; }
+           border: 1px solid @border@; border-radius: 4px;
+           padding: 4px 12px; min-height: 26px; }
+QPushButton:hover { background-color: @hover@; border-color: @control@; }
 QPushButton:pressed { background-color: @selected@; color: @selectedtext@; }
-QPushButton:focus { border: 2px solid @accent@; padding: 7px 15px; }
-QPushButton:disabled { color: @secondary@; background-color: @raised@;
-                       border-color: @border@; }
+QPushButton:focus { border-color: @accent@; }
+QPushButton:disabled { color: @secondary@; opacity: 0.6; }
 QPushButton:default, QPushButton[primary="true"] { background-color: @primary@;
-              color: @primarytext@; border-color: @primary@; }
+           color: @primarytext@; border-color: @primary@; font-weight: 600; }
 QPushButton:default:hover, QPushButton[primary="true"]:hover {
-              background-color: @primary@; color: @primarytext@;
-              border-color: @accent@; }
-QCheckBox, QRadioButton { color: @text@; spacing: 8px; background: transparent; }
-QCheckBox::indicator, QRadioButton::indicator { width: 20px; height: 20px;
-              border: 1px solid @control@; background-color: @panel@; }
-QCheckBox::indicator { border-radius: 4px; }
-QRadioButton::indicator { border-radius: 8px; }
-QCheckBox::indicator:hover, QRadioButton::indicator:hover { border-color: @accent@; }
-QCheckBox::indicator:focus, QRadioButton::indicator:focus {
-              border: 2px solid @accent@; }
-QCheckBox::indicator:checked, QRadioButton::indicator:checked {
-              background-color: @selected@; border: 2px solid @accent@; }
-QScrollBar:vertical { background: transparent; width: 44px; margin: 0; }
-QScrollBar:horizontal { background: transparent; height: 44px; margin: 0; }
-QScrollBar::handle:vertical { background: @control@; border-radius: 8px;
-                              min-height: 44px; margin: 2px 14px; }
-QScrollBar::handle:horizontal { background: @control@; border-radius: 8px;
-                                min-width: 44px; margin: 14px 2px; }
+           border-color: @accent@; }
+
+QCheckBox, QRadioButton { color: @text@; spacing: 6px; background: transparent; }
+
+QScrollBar:vertical { background: transparent; width: 10px; margin: 0; }
+QScrollBar:horizontal { background: transparent; height: 10px; margin: 0; }
+QScrollBar::handle:vertical { background: @control@; border-radius: 4px;
+           min-height: 28px; margin: 2px; }
+QScrollBar::handle:horizontal { background: @control@; border-radius: 4px;
+           min-width: 28px; margin: 2px; }
 QScrollBar::handle:hover { background: @secondary@; }
 QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
-QToolTip { background-color: @panel@; color: @text@; border: 1px solid @control@;
-           border-radius: 8px; padding: 8px; }
+
+QToolTip { background-color: @raised@; color: @text@; border: 1px solid @border@;
+           border-radius: 4px; padding: 4px 8px; }
 )qss");
     s.replace(QStringLiteral("@window@"), c.window.name());
     s.replace(QStringLiteral("@panel@"), c.panel.name());
     s.replace(QStringLiteral("@raised@"), c.raised.name());
+    s.replace(QStringLiteral("@gutter@"), c.gutter.name());
     s.replace(QStringLiteral("@text@"), c.text.name());
     s.replace(QStringLiteral("@secondary@"), c.secondary.name());
     s.replace(QStringLiteral("@border@"), c.border.name());
@@ -601,41 +800,6 @@ QToolTip { background-color: @panel@; color: @text@; border: 1px solid @control@
     s.replace(QStringLiteral("@primary@"), c.primary.name());
     s.replace(QStringLiteral("@primarytext@"), c.primaryText.name());
     return s;
-}
-
-class TargetSizeEventFilter final : public QObject
-{
-public:
-    explicit TargetSizeEventFilter(QObject *parent = nullptr) : QObject(parent) {}
-
-    bool eventFilter(QObject *watched, QEvent *event) override
-    {
-        if (event->type() != QEvent::Polish)
-            return false;
-        QWidget *widget = qobject_cast<QWidget *>(watched);
-        if (!widget)
-            return false;
-        const bool interactive =
-            qobject_cast<QAbstractButton *>(widget)
-            || qobject_cast<QLineEdit *>(widget)
-            || qobject_cast<QComboBox *>(widget)
-            || qobject_cast<QAbstractSpinBox *>(widget);
-        if (interactive) {
-            widget->setMinimumSize(qMax(44, widget->minimumWidth()),
-                                   qMax(44, widget->minimumHeight()));
-        }
-        return false;
-    }
-};
-
-void installTargetSizeEventFilter()
-{
-    static bool installed = false;
-    QCoreApplication *app = QCoreApplication::instance();
-    if (installed || !app)
-        return;
-    installed = true;
-    app->installEventFilter(new TargetSizeEventFilter(app));
 }
 
 // Create the QScintilla lexer for a registry language name.
@@ -734,6 +898,7 @@ public:
     explicit Editor(QWidget *parent = nullptr)
         : QsciScintilla(parent)
     {
+        setFrameShape(QFrame::NoFrame);
         setUtf8(true);
         setCaretLineVisible(true);
         setAutoIndent(true);
@@ -743,7 +908,13 @@ public:
         setTabWidth(4);
         setEdgeColumn(100);
         setEdgeMode(QsciScintilla::EdgeLine);
+        setScrollWidthTracking(true);
+        setScrollWidth(1);
         setBraceMatching(QsciScintilla::SloppyBraceMatch);
+        SendScintilla(QsciScintillaBase::SCI_SETMULTIPLESELECTION, 1);
+        SendScintilla(QsciScintillaBase::SCI_SETADDITIONALSELECTIONTYPING, 1);
+        SendScintilla(QsciScintillaBase::SCI_SETMULTIPASTE, 1);
+        SendScintilla(QsciScintillaBase::SCI_SETVIRTUALSPACEOPTIONS, 1);
         setMarginType(0, QsciScintilla::NumberMargin);
         setMarginLineNumbers(0, true);
         setMarginType(1, QsciScintilla::SymbolMargin);
@@ -751,6 +922,8 @@ public:
         setMarginType(2, QsciScintilla::SymbolMargin);   // bookmark margin
         setMarginSensitivity(2, true);
         bmMarker = markerDefine(QsciScintilla::Bookmark);
+        if (bmMarker >= 0)
+            setMarginMarkerMask(2, 1 << bmMarker);
         setFolding(QsciScintilla::BoxedTreeFoldStyle, 1);
         setAutoCompletionSource(QsciScintilla::AcsDocument);
         setAutoCompletionThreshold(2);
@@ -762,6 +935,7 @@ public:
     QString lang;          // empty = normal text
     int bmMarker = -1;     // marker number of the bookmarks on margin 2
     bool modifiedOverride = false;
+    quint64 docId = [] { static quint64 nextId = 1; return nextId++; }();
 
     // QScintilla ignores setModified(true). Keep metadata-only changes in a
     // separate flag while preserving Scintilla's own text savepoint state.
@@ -1192,31 +1366,17 @@ protected:
     void mouseDoubleClickEvent(QMouseEvent *event) override { event->ignore(); }
 };
 
-static QToolButton *makeDockTitleButton(QWidget *parent,
-                                        QStyle::StandardPixmap icon,
-                                        const QString &tooltip)
-{
-    auto *button = new QToolButton(parent);
-    button->setObjectName(QStringLiteral("dockTitleButton"));
-    button->setIcon(parent->style()->standardIcon(icon));
-    button->setIconSize(QSize(20, 20));
-    button->setMinimumSize(44, 44);
-    button->setToolTip(tooltip);
-    button->setAccessibleName(tooltip);
-    button->setCursor(Qt::PointingHandCursor);
-    button->setFocusPolicy(Qt::StrongFocus);
-    return button;
-}
-
 static void installDockTitleBar(QDockWidget *dock, QLabel *title,
-                                const QList<QWidget *> &actions)
+                                const QList<QWidget *> &actions,
+                                const Theme &initialTheme)
 {
     auto *bar = new DockTitleBar(dock);
     bar->setObjectName(QStringLiteral("dockTitleBar"));
-    bar->setMinimumHeight(56);
+    bar->setMinimumHeight(30);
+    bar->setMaximumHeight(32);
     auto *layout = new QHBoxLayout(bar);
-    layout->setContentsMargins(12, 6, 6, 6);
-    layout->setSpacing(8);
+    layout->setContentsMargins(10, 3, 4, 3);
+    layout->setSpacing(4);
     title->setObjectName(QStringLiteral("dockTitleLabel"));
     layout->addWidget(title, 1);
     for (QWidget *action : actions) {
@@ -1224,24 +1384,30 @@ static void installDockTitleBar(QDockWidget *dock, QLabel *title,
         layout->addWidget(action);
     }
 
-    auto *floatButton = makeDockTitleButton(
-        bar, QStyle::SP_TitleBarNormalButton,
-        I18n::t(QStringLiteral("Dock freischwebend umschalten")));
+    auto *floatButton = new QToolButton(bar);
+    floatButton->setObjectName(QStringLiteral("dockTitleButton"));
+    floatButton->setIcon(dockControlIcon(false, false, initialTheme));
+    floatButton->setIconSize(QSize(14, 14));
+    floatButton->setFixedSize(24, 24);
+    floatButton->setToolTip(I18n::t(QStringLiteral("Dock freischwebend umschalten")));
+    floatButton->setAccessibleName(floatButton->toolTip());
+    floatButton->setCursor(Qt::PointingHandCursor);
     floatButton->setProperty("dockRole", QStringLiteral("float"));
     layout->addWidget(floatButton);
-    auto *closeButton = makeDockTitleButton(
-        bar, QStyle::SP_TitleBarCloseButton, I18n::t(QStringLiteral("Schließen")));
+
+    auto *closeButton = new QToolButton(bar);
+    closeButton->setObjectName(QStringLiteral("dockTitleButton"));
+    closeButton->setIcon(dockControlIcon(true, false, initialTheme));
+    closeButton->setIconSize(QSize(14, 14));
+    closeButton->setFixedSize(24, 24);
+    closeButton->setToolTip(I18n::t(QStringLiteral("Schließen")));
+    closeButton->setAccessibleName(closeButton->toolTip());
+    closeButton->setCursor(Qt::PointingHandCursor);
     closeButton->setProperty("dockRole", QStringLiteral("close"));
     layout->addWidget(closeButton);
 
     QObject::connect(floatButton, &QToolButton::clicked, dock, [dock] {
         dock->setFloating(!dock->isFloating());
-    });
-    QObject::connect(dock, &QDockWidget::topLevelChanged, dock,
-                     [floatButton](bool floating) {
-        floatButton->setIcon(floatButton->style()->standardIcon(
-            floating ? QStyle::SP_TitleBarShadeButton
-                     : QStyle::SP_TitleBarNormalButton));
     });
     QObject::connect(closeButton, &QToolButton::clicked, dock, &QDockWidget::close);
     dock->setTitleBarWidget(bar);
@@ -1300,7 +1466,7 @@ private:
     MainWindow *main;
     QTimer *liveTimer = nullptr;
     QSettings opts;
-    Editor *selectionEditor = nullptr;
+    QPointer<Editor> selectionEditor;
     long selectionStart = -1, selectionEnd = -1;
     long lastMatchStart = -1, lastMatchEnd = -1;
     QPointer<Editor> regexCacheEditor;
@@ -1429,18 +1595,16 @@ static QString mdInlinePass(QString s)
         s = mdReplaceLinks(s, htmlFragments);
     if (s.contains(QLatin1String("http")))
         s = mdReplaceAutoLinks(s, htmlFragments);
-    s.replace(QRegularExpression(QStringLiteral("\\*\\*(.+?)\\*\\*")),
-              QStringLiteral("<b>\\1</b>"));
-    s.replace(QRegularExpression(QStringLiteral("__(.+?)__")),
-              QStringLiteral("<b>\\1</b>"));
-    s.replace(QRegularExpression(
-                  QStringLiteral("\\*([^*\\s][^*]*?)\\*")),
-              QStringLiteral("<i>\\1</i>"));
-    s.replace(QRegularExpression(
-                  QStringLiteral("(^|\\W)_([^_]+)_(?=\\W|$)")),
-              QStringLiteral("\\1<i>\\2</i>"));
-    s.replace(QRegularExpression(QStringLiteral("~~(.+?)~~")),
-              QStringLiteral("<s>\\1</s>"));
+    static const QRegularExpression reBoldStar(QStringLiteral("\\*\\*(.+?)\\*\\*"));
+    static const QRegularExpression reBoldUnd(QStringLiteral("__(.+?)__"));
+    static const QRegularExpression reEmStar(QStringLiteral("\\*([^*\\s][^*]*?)\\*"));
+    static const QRegularExpression reEmUnd(QStringLiteral("(^|\\W)_([^_]+)_(?=\\W|$)"));
+    static const QRegularExpression reStrike(QStringLiteral("~~(.+?)~~"));
+    s.replace(reBoldStar, QStringLiteral("<b>\\1</b>"));
+    s.replace(reBoldUnd, QStringLiteral("<b>\\1</b>"));
+    s.replace(reEmStar, QStringLiteral("<i>\\1</i>"));
+    s.replace(reEmUnd, QStringLiteral("\\1<i>\\2</i>"));
+    s.replace(reStrike, QStringLiteral("<s>\\1</s>"));
 
     for (int i = 0; i < htmlFragments.size(); ++i)
         s.replace(QStringLiteral("\x01HF%1\x02").arg(i), htmlFragments.at(i));
@@ -1501,9 +1665,11 @@ static QString markdownToHtml(const QString &md, int depth = 0)
     auto flushTable = [&]() {
         if (tbl.isEmpty())
             return;
+        if (tbl.isEmpty())
+            return;
         out += QStringLiteral(
-                   "<table border=\"1\" cellspacing=\"0\" cellpadding=\"4\" "
-                   "width=\"100%\">");
+                   "<table cellspacing=\"0\" cellpadding=\"6\" "
+                   "width=\"100%\" style=\"border-collapse:collapse;margin:8px 0;\">");
         for (int i = 0; i < tbl.size(); ++i) {
             QStringList cells = tbl.at(i).split(QLatin1Char('|'));
             if (!cells.isEmpty() && cells.first().trimmed().isEmpty())
@@ -1586,7 +1752,7 @@ static QString markdownToHtml(const QString &md, int depth = 0)
         }
 
         m = quoteRe.match(ln);
-        if (m.hasMatch() && ln.trimmed() != QLatin1String(">")) {
+        if (m.hasMatch()) {
             flushPara();
             flushLists();
             quoteLines.append(m.captured(1));
@@ -2038,16 +2204,19 @@ public:
         : QMainWindow(parent)
         , settings(QStringLiteral("NppLX"), QStringLiteral("NppLX"))
     {
-        installTargetSizeEventFilter();
         I18n::instance().reload();
         I18n::instance().setLocale(
             settings.value(QStringLiteral("ui/locale"), QStringLiteral("de")).toString());
+        if (!QApplication::style() || QApplication::style()->objectName() != QLatin1String("desktopCheckStyle")) {
+            auto *checkStyle = new DesktopCheckStyle(QApplication::style());
+            checkStyle->setObjectName(QStringLiteral("desktopCheckStyle"));
+            QApplication::setStyle(checkStyle);
+        }
         QFont uiFont = QFontDatabase::systemFont(QFontDatabase::GeneralFont);
         if (uiFont.pointSizeF() > 0.0) {
-            if (uiFont.pointSizeF() < 11.0)
-                uiFont.setPointSizeF(11.0);
-        } else if (uiFont.pixelSize() < 15) {
-            uiFont.setPixelSize(15);
+            uiFont.setPointSizeF(qBound(9.0, uiFont.pointSizeF(), 10.5));
+        } else {
+            uiFont.setPixelSize(13);
         }
         QApplication::setFont(uiFont);
         QApplication::setEffectEnabled(Qt::UI_AnimateMenu, false);
@@ -2082,9 +2251,9 @@ public:
         tabs->setTabsClosable(false);
         tabs->setMovable(true);
         tabs->setDocumentMode(true);
-        tabs->setContentsMargins(8, 0, 8, 8);
+        tabs->setContentsMargins(0, 0, 0, 0);
         QTabBar *tabBar = tabs->tabBar();
-        tabBar->setMinimumHeight(48);
+        tabBar->setMinimumHeight(30);
         tabBar->setDrawBase(false);
         tabBar->setExpanding(false);
         tabBar->setElideMode(Qt::ElideRight);
@@ -2114,7 +2283,7 @@ public:
                        | QMainWindow::AllowTabbedDocks);
         buildDocks();
         buildMenus();
-        menuBar()->setMinimumHeight(54);
+        menuBar()->setMinimumHeight(28);
         applyDockTheme();
         updateRunVisibility();
 
@@ -2250,14 +2419,49 @@ public:
 
     // --------------------------------------------------------- Editor setup
 
+    void updateLineNumberMargin(Editor *ed)
+    {
+        if (!ed)
+            return;
+        ed->setMarginLineNumbers(0, flagLineno);
+        if (!flagLineno) {
+            ed->setMarginWidth(0, 0);
+            return;
+        }
+        const int digits = qMax(2, QString::number(qMax(1, ed->lines())).size());
+        const QString sample(digits, QLatin1Char('9'));
+        ed->setMarginWidth(0, ed->fontMetrics().horizontalAdvance(sample) + 16);
+    }
+
+    void applyMarginColors(Editor *ed)
+    {
+        if (!ed)
+            return;
+        const Theme &th = themeByKey(themeKey);
+        const Chrome chrome = chromeFor(th);
+        const QColor gutterBg = chrome.gutter;
+        const QColor foldFg = th.foldFg;
+        ed->setFoldMarginColors(gutterBg, gutterBg);
+        ed->setMarginsBackgroundColor(gutterBg);
+        ed->setMarginsForegroundColor(foldFg);
+        if (ed->bmMarker >= 0) {
+            ed->SendScintilla(QsciScintillaBase::SCI_MARKERSETBACK,
+                              ed->bmMarker, gutterBg);
+            ed->SendScintilla(QsciScintillaBase::SCI_MARKERSETFORE,
+                              ed->bmMarker, chrome.accent);
+        }
+        ed->SendScintilla(QsciScintillaBase::SCI_STYLESETBACK,
+                          QsciScintillaBase::STYLE_LINENUMBER, gutterBg);
+        ed->SendScintilla(QsciScintillaBase::SCI_STYLESETFORE,
+                          QsciScintillaBase::STYLE_LINENUMBER, foldFg);
+    }
+
     void configureEditor(Editor *ed)
     {
         ed->setFont(font);
-        ed->setMarginLineNumbers(0, flagLineno);
-        ed->setMarginWidth(0, ed->fontMetrics().horizontalAdvance(
-                                 QStringLiteral("000000")) + 12);
-        ed->setMarginWidth(1, 12);
-        ed->setMarginWidth(2, 12);
+        updateLineNumberMargin(ed);
+        ed->setMarginWidth(1, 14);
+        ed->setMarginWidth(2, 10);
         ed->setWrapMode(flagWrap ? QsciScintilla::WrapWord
                                  : QsciScintilla::WrapNone);
         ed->SendScintilla(QsciScintillaBase::SCI_SETVIEWWS, flagWs ? 1 : 0);
@@ -2265,6 +2469,8 @@ public:
                           flagGuides ? 3 : 0);
         applyColors(ed);
 
+        connect(ed, &QsciScintilla::linesChanged, this,
+                [this, ed]{ updateLineNumberMargin(ed); });
         connect(ed, &QsciScintilla::modificationChanged, this,
                 [this](bool){ refreshTabLabels(); updateWindowTitle(); });
         connect(ed, &QsciScintilla::cursorPositionChanged, this,
@@ -2297,7 +2503,6 @@ public:
         const QColor selBg   = th.selBg;
         const QColor selFg   = th.selFg;
         const QColor edge    = th.edge;
-        const QColor foldFg  = th.foldFg;
 
         ed->setPaper(paper);
         ed->setColor(def);
@@ -2308,25 +2513,7 @@ public:
         ed->setSelectionForegroundColor(selFg);
         ed->setEdgeColor(edge);
         applyLexer(ed, ed->lang, false);
-        // Margin-Hintergründe auf Paper, Fold-Linien nur als dezente Hairline.
-        // WICHTIG: nach applyLexer(), sonst ueberschreibt der Lexer (setPaper(-1))
-        // den STYLE_LINENUMBER wieder.
-        const Chrome chrome = chromeFor(th);
-        ed->setFoldMarginColors(chrome.border, paper);
-        ed->setMarginsBackgroundColor(paper);
-        ed->setMarginsForegroundColor(foldFg);
-        if (ed->bmMarker >= 0) {
-            ed->SendScintilla(QsciScintillaBase::SCI_MARKERSETBACK,
-                              ed->bmMarker, static_cast<long>(paper.rgb()));
-            ed->SendScintilla(QsciScintillaBase::SCI_MARKERSETFORE,
-                              ed->bmMarker, static_cast<long>(chrome.accent.rgb()));
-        }
-        ed->SendScintilla(QsciScintillaBase::SCI_STYLESETBACK,
-                          QsciScintillaBase::STYLE_LINENUMBER,
-                          static_cast<long>(paper.rgb()));
-        ed->SendScintilla(QsciScintillaBase::SCI_STYLESETFORE,
-                          QsciScintillaBase::STYLE_LINENUMBER,
-                          static_cast<long>(foldFg.rgb()));
+        applyMarginColors(ed);
     }
 
     void applyLexer(Editor *ed, const QString &lang, bool syncPreview = true)
@@ -2337,18 +2524,19 @@ public:
         QsciLexer *lex = lang.isEmpty() ? nullptr : makeLexer(lang, ed);
         ed->setLexer(lex);
         if (lex) {
+            const Theme &th = themeByKey(themeKey);
             lex->setFont(font);
-            lex->setPaper(themeBg(), -1);
-            lex->setColor(themeFg(), -1);
-            // Style descriptions provide a common color role for every lexer.
+            lex->setPaper(th.bg, -1);
+            lex->setColor(th.fg, -1);
             for (int style = 0; style < 128; ++style) {
                 const QString desc = lex->description(style);
                 if (desc.isEmpty())
                     continue;
                 lex->setColor(
-                    roleColor(roleForStyleDescription(desc), dark), style);
+                    roleColor(roleForStyleDescription(desc), th), style);
             }
         }
+        applyMarginColors(ed);
         if (old && old != lex)
             old->deleteLater();
         updateStatus();
@@ -2363,11 +2551,11 @@ public:
     {
         auto *button = new QToolButton(tabs->tabBar());
         button->setIcon(tabCloseIcon(themeByKey(themeKey)));
-        button->setIconSize(QSize(20, 20));
+        button->setIconSize(QSize(12, 12));
         button->setToolTip(I18n::t(QStringLiteral("Schließen")));
         button->setAccessibleName(I18n::t(QStringLiteral("Schließen")));
-        button->setMinimumSize(44, 44);
-        button->setFocusPolicy(Qt::StrongFocus);
+        button->setFixedSize(20, 20);
+        button->setFocusPolicy(Qt::NoFocus);
         connect(button, &QToolButton::clicked, this, [this, ed] {
             const int currentIndex = tabs->indexOf(ed);
             if (currentIndex >= 0)
@@ -2428,6 +2616,11 @@ public:
             }
         }
 
+        if (QFileInfo(path).isDir()) {
+            statusBar()->showMessage(
+                I18n::t(QStringLiteral("Datei nicht lesbar: %1")).arg(path), 5000);
+            return;
+        }
         QFile file(path);
         if (!file.open(QIODevice::ReadOnly)) {
             statusBar()->showMessage(
@@ -2518,9 +2711,12 @@ public:
 
     void saveAll()
     {
+        QList<QPointer<Editor>> snapshot;
         for (Editor *ed : editors)
-            if (ed->isModified())
-                saveEditor(ed);
+            snapshot.append(ed);
+        for (const QPointer<Editor> &ed : snapshot)
+            if (ed && ed->isModified())
+                saveEditor(ed.data());
     }
 
     bool writeEditor(Editor *ed, const QString &targetPath = QString())
@@ -2624,7 +2820,7 @@ public:
 
     bool maybeSave(Editor *ed)
     {
-        if (!ed->isModified())
+        if (!ed || !ed->isModified())
             return true;
         QMessageBox dialog(QMessageBox::Question,
             I18n::t(QStringLiteral("Ungespeicherte Änderungen")),
@@ -3142,10 +3338,12 @@ public:
         settings.setValue(QStringLiteral("view/fontsize"), fontSize);
         settings.setValue(QStringLiteral("window/geometry"), saveGeometry());
         QStringList open;
-        for (Editor *ed : editors)
-            if (!ed->filepath.isEmpty())
+        for (int i = 0; i < tabs->count(); ++i) {
+            if (auto *ed = static_cast<Editor *>(tabs->widget(i)); ed && !ed->filepath.isEmpty())
                 open.append(ed->filepath);
+        }
         settings.setValue(QStringLiteral("session/files"), open);
+        settings.setValue(QStringLiteral("session/active"), tabs->currentIndex());
     }
 
     static QByteArray closeContentHash(const Editor *ed)
@@ -3159,7 +3357,13 @@ public:
 protected:
     void closeEvent(QCloseEvent *event) override
     {
-        for (Editor *ed : editors) {
+        QList<QPointer<Editor>> snapshot;
+        for (Editor *ed : editors)
+            snapshot.append(ed);
+        for (const QPointer<Editor> &edPtr : snapshot) {
+            Editor *ed = edPtr.data();
+            if (!ed)
+                continue;
             if (closeSaveApproved
                 && closeApprovedHashes.value(ed) == closeContentHash(ed))
                 continue;
@@ -3249,8 +3453,8 @@ protected:
                             | QDockWidget::DockWidgetFloatable);
         installDockTitleBar(dockMd,
             new QLabel(I18n::t(QStringLiteral("Markdown-Vorschau"))),
-            QList<QWidget *>{btnPdf});
-        dockMd->setMinimumWidth(400);
+            QList<QWidget *>{btnPdf}, themeByKey(themeKey));
+        dockMd->setMinimumWidth(320);
         dockMd->hide();
         addDockWidget(Qt::RightDockWidgetArea, dockMd);
         resizeDocks(QList<QDockWidget *>{dockMd}, QList<int>{440}, Qt::Horizontal);
@@ -3269,7 +3473,6 @@ protected:
         rvbox->setSpacing(0);
         resultsHeader = new QLabel(I18n::t(QStringLiteral("Ergebnisse")));
         findCancelButton = new QPushButton(I18n::t(QStringLiteral("Abbrechen")));
-        findCancelButton->setMinimumHeight(44);
         findCancelButton->hide();
         connect(findCancelButton, &QPushButton::clicked, this,
                 [this]{ cancelFindInFiles(); });
@@ -3331,8 +3534,8 @@ protected:
                                  | QDockWidget::DockWidgetMovable
                                  | QDockWidget::DockWidgetFloatable);
         installDockTitleBar(dockResults, resultsHeader,
-                            QList<QWidget *>{findCancelButton});
-        dockResults->setMinimumHeight(220);
+                            QList<QWidget *>{findCancelButton}, themeByKey(themeKey));
+        dockResults->setMinimumHeight(140);
         dockResults->hide();
         addDockWidget(Qt::BottomDockWidgetArea, dockResults);
 
@@ -3343,10 +3546,8 @@ protected:
         ovbox->setSpacing(0);
         outHeader = new QLabel(I18n::t(QStringLiteral("Ausgabe")));
         auto *btnClear = new QPushButton(I18n::t(QStringLiteral("Leeren")));
-        btnClear->setMinimumHeight(44);
         connect(btnClear, &QPushButton::clicked, this, [this]{ if (outView) outView->clear(); });
         auto *btnStop = new QPushButton(I18n::t(QStringLiteral("Stoppen")));
-        btnStop->setMinimumHeight(44);
         connect(btnStop, &QPushButton::clicked, this, [this]{ stopRun(); });
         outView = new QPlainTextEdit(outBody);
         outView->setReadOnly(true);
@@ -3363,8 +3564,8 @@ protected:
                              | QDockWidget::DockWidgetMovable
                              | QDockWidget::DockWidgetFloatable);
         installDockTitleBar(dockOut, outHeader,
-                            QList<QWidget *>{btnClear, btnStop});
-        dockOut->setMinimumHeight(220);
+                            QList<QWidget *>{btnClear, btnStop}, themeByKey(themeKey));
+        dockOut->setMinimumHeight(140);
         dockOut->hide();
         addDockWidget(Qt::BottomDockWidgetArea, dockOut);
     }
@@ -3397,11 +3598,10 @@ protected:
             const Chrome c = chromeFor(t);
             mdView->setStyleSheet(QStringLiteral(
                 "QTextBrowser { background-color: %1; color: %2; "
-                "border: 2px solid transparent; border-radius: 8px; padding: 0; "
-                "selection-background-color: %3; selection-color: %4; }\n"
-                "QTextBrowser:focus { border-color: %5; }")
+                "border: none; padding: 0; "
+                "selection-background-color: %3; selection-color: %4; }")
                 .arg(t.bg.name(), t.fg.name(), c.selected.name(),
-                     c.selectedText.name(), c.accent.name()));
+                     c.selectedText.name()));
             // QTextBrowser paints its viewport, so set palette + autoFill there.
             for (QWidget *w : {static_cast<QWidget *>(mdView),
                                mdView->viewport()}) {
@@ -3415,6 +3615,12 @@ protected:
                 w->setPalette(p);
                 w->setAutoFillBackground(true);
             }
+        }
+        const Theme &dockTheme = themeByKey(themeKey);
+        for (QToolButton *button : findChildren<QToolButton *>(QStringLiteral("dockTitleButton"))) {
+            const bool isClose = button->property("dockRole").toString() == QLatin1String("close");
+            QDockWidget *dock = qobject_cast<QDockWidget *>(button->parentWidget() ? button->parentWidget()->parentWidget() : nullptr);
+            button->setIcon(dockControlIcon(isClose, dock && dock->isFloating(), dockTheme));
         }
     }
 
@@ -3457,7 +3663,11 @@ protected:
                 "die Vorschau erscheint hier automatisch."));
             return;
         }
+        const int savedScroll = mdView->verticalScrollBar()
+            ? mdView->verticalScrollBar()->value() : 0;
         mdView->setHtml(markdownToHtml(markdown));
+        if (mdView->verticalScrollBar())
+            mdView->verticalScrollBar()->setValue(savedScroll);
     }
 
     void syncMdDock()
@@ -3899,6 +4109,8 @@ protected:
     void duplicateLine()
     {
         Editor *ed = currentEditor();
+        if (!ed || ed->isReadOnly())
+            return;
         int lineFrom = 0, lineTo = 0;
         if (!selectedLineRange(ed, lineFrom, lineTo, false))
             return;
@@ -3906,9 +4118,17 @@ protected:
             QStringList blockLines;
             for (int line = lineFrom; line <= lineTo; ++line)
                 blockLines.append(stripLineEol(ed->text(line)));
+            const QString eol = eolString(ed);
             ed->beginUndoAction();
-            ed->insertAt(blockLines.join(eolString(ed)) + eolString(ed),
-                         lineTo + 1, 0);
+            const QString lastRaw = ed->text(lineTo);
+            if (lineTo == ed->lines() - 1
+                && !lastRaw.endsWith(QLatin1Char('\n'))
+                && !lastRaw.endsWith(QLatin1Char('\r'))) {
+                ed->insertAt(eol + blockLines.join(eol),
+                             lineTo, codepointLength(lastRaw));
+            } else {
+                ed->insertAt(blockLines.join(eol) + eol, lineTo + 1, 0);
+            }
             ed->endUndoAction();
             return;
         }
@@ -4436,6 +4656,9 @@ protected:
             } else if (lead < text.size()) {
                 text.insert(lead, startToken + QLatin1Char(' '));
                 text.append(QLatin1Char(' ') + endToken);
+            } else {
+                ed->endUndoAction();
+                return;
             }
             ed->setSelection(line, 0, line, codepointLength(stripLineEol(ed->text(line))));
             ed->replaceSelectedText(text);
@@ -5366,14 +5589,14 @@ private:
         QAction *actOpenFolder = menuFile->addAction(
             I18n::t(QStringLiteral("Enthaltenden Ordner öffnen")));
         connect(actOpenFolder, &QAction::triggered, this, [this]{
-            if (Editor *ed = currentEditor(); !ed->filepath.isEmpty())
+            if (Editor *ed = currentEditor(); ed && !ed->filepath.isEmpty())
                 QDesktopServices::openUrl(QUrl::fromLocalFile(
                     QFileInfo(ed->filepath).absolutePath()));
         });
         QAction *actCopyPath = menuFile->addAction(
             I18n::t(QStringLiteral("Dateipfad kopieren")));
         connect(actCopyPath, &QAction::triggered, this, [this]{
-            if (Editor *ed = currentEditor(); !ed->filepath.isEmpty()) {
+            if (Editor *ed = currentEditor(); ed && !ed->filepath.isEmpty()) {
                 QApplication::clipboard()->setText(ed->filepath);
                 statusBar()->showMessage(I18n::t(QStringLiteral("Pfad kopiert.")), 3000);
             }
@@ -5596,8 +5819,7 @@ private:
         actMdDockAction->setShortcut(QKeySequence(QStringLiteral("F9")));
         actMdDock = actMdDockAction;
         connect(actMdDockAction, &QAction::toggled, this, [this](bool on){
-            if (on)
-                mdDockUserClosed = false;
+            mdDockUserClosed = !on;
             if (dockMd->isVisible() != on) {
                 const QSignalBlocker guard(dockMd);
                 dockMd->setVisible(on);
@@ -5639,7 +5861,7 @@ private:
         connect(actLineno, &QAction::toggled, this, [this](bool on){
             flagLineno = on;
             for (Editor *ed : editors)
-                ed->setMarginLineNumbers(0, on);
+                updateLineNumberMargin(ed);
         });
 
         QAction *actWrap = menuView->addAction(I18n::t(QStringLiteral("Zeilenumbruch")));
@@ -5918,9 +6140,10 @@ private:
         toolbar->setMovable(false);
         toolbar->setFloatable(false);
         toolbar->setContextMenuPolicy(Qt::PreventContextMenu);
-        toolbar->setMinimumHeight(84);
-        toolbar->setIconSize(QSize(30, 30));
-        toolbar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        toolbar->setMinimumHeight(34);
+        toolbar->setMaximumHeight(38);
+        toolbar->setIconSize(QSize(16, 16));
+        toolbar->setToolButtonStyle(Qt::ToolButtonIconOnly);
         const auto addToolAction = [this, toolbar](QAction *action, ToolbarIcon icon) {
             action->setProperty("toolbarIcon", static_cast<int>(icon));
             toolbarIconActions.append(action);
@@ -5933,6 +6156,9 @@ private:
         toolbar->addSeparator();
         addToolAction(actFind, ToolbarIcon::Find);
         addToolAction(actReplace, ToolbarIcon::Replace);
+        toolbar->addSeparator();
+        if (actMdDock)
+            addToolAction(actMdDock, ToolbarIcon::Markdown);
         runToolbarSeparator = toolbar->addSeparator();
         addToolAction(actRun, ToolbarIcon::Run);
         addToolAction(actRunStop, ToolbarIcon::Stop);
@@ -6426,7 +6652,7 @@ bool FindReplaceDialog::selectionIsMatch(Editor *ed)
 void FindReplaceDialog::replaceOne()
 {
     Editor *ed = main->currentEditor();
-    if (!ed)
+    if (!ed || ed->isReadOnly())
         return;
     if (!selectionIsMatch(ed) && !findFrom(false))
         return;
@@ -6491,7 +6717,7 @@ void FindReplaceDialog::replaceOne()
 void FindReplaceDialog::replaceAllRegex(long rangeStart, long rangeEnd)
 {
     Editor *ed = main->currentEditor();
-    if (!ed)
+    if (!ed || ed->isReadOnly())
         return;
     const QString text = ed->text();
     const int rangeStartUtf16 = utf16PositionForByte(text, rangeStart);
@@ -6574,7 +6800,7 @@ void FindReplaceDialog::replaceAllRegex(long rangeStart, long rangeEnd)
 void FindReplaceDialog::replaceAll()
 {
     Editor *ed = main->currentEditor();
-    if (!ed)
+    if (!ed || ed->isReadOnly())
         return;
     const QString pattern = editFind->text();
     if (pattern.isEmpty())

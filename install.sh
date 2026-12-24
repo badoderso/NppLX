@@ -293,6 +293,7 @@ uninstall() {
     remove_owned_file "$rel" "${OLD_HASHES[$rel]}"
   done
   remove_file_if_writable "$manifest"
+  rmdir_if_empty "$PREFIX/share/npplx/compat"
   rmdir_if_empty "$PREFIX/share/npplx/i18n"
   rmdir_if_empty "$PREFIX/share/npplx"
   if command -v update-desktop-database > /dev/null 2>&1 \
