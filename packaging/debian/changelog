@@ -1,3 +1,24 @@
+npplx (1.7.0-1) resolute; urgency=medium
+
+  * Major desktop UI polish: borderless hover-pill tab close buttons, seamless
+    active tab fused to the editor canvas, non-clipped 22px PDF dock button,
+    QTextDocument-native left-accent-bar blockquotes and padded framed code
+    blocks in Markdown preview, refined heading rules, crisp 2px caret,
+    extra line rhythm, themed fold markers/indent guides/matched braces,
+    translucent search highlight with outline, bold/italic syntax hierarchy,
+    JetBrains Mono / Fira Code font priority, and DesktopCheckStyle accent fill.
+  * Critical bug fixes: prevent Enter in Find dialog from overwriting matches,
+    full-document anchored regex matching in selectionIsMatch/replaceOne
+    (lookarounds, ^/$, \b), MultilineOption for ^/$, NUL-byte safe openFile,
+    zoom() preserving hidden line numbers, Find-in-Files CRLF & per-line budget,
+    single-line showFindDialog prefill, session/active restore, isReadOnly()
+    guards on all line/case/comment ops, roleForStyleDescription "em" fix,
+    Pascal/Delphi extension shadowing, Manual dead tooltip fix, Command Palette
+    filtering, PDF export default dir & suffix, runner theme colors, and
+    application window icon.
+
+ -- badoderso <badoderso@users.noreply.github.com>  Fri, 25 Dec 2026 13:30:00 +0100
+
 npplx (1.6.0-1) resolute; urgency=medium
 
   * Complete modern desktop UI redesign with crisp proportions, 9 cohesive

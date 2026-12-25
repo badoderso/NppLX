@@ -138,7 +138,7 @@ inline const std::vector<LangDef> &languages()
         {"COBOL",        Lex::Properties,"cob,cbl,cpy",          "*",  "System & Low-Level", RunMode::None, "",        ""},
         {"Fortran",      Lex::Fortran,  "f90,f95,f03,f08,for,fpp", "!", "System & Low-Level", RunMode::None, "",      ""},
         {"Fortran 77",   Lex::Fortran77,"f,ftn",                "C",  "System & Low-Level", RunMode::None, "",        ""},
-        {"Pascal",       Lex::Pascal,   "pas,pp,dpr,dfm,lfm",    "//", "System & Low-Level", RunMode::None, "",        ""},
+        {"Pascal",       Lex::Pascal,   "pas,pp,lfm",            "//", "System & Low-Level", RunMode::None, "",        ""},
         {"Delphi",       Lex::Pascal,   "dpr,dfm",               "//", "System & Low-Level", RunMode::None, "",        ""},
         {"Visual Basic", Lex::Pascal,   "vb,vbs",                "'",  "System & Low-Level", RunMode::None, "",        ""},
         {"Assembly x86 (NASM)", Lex::NASM, "asm",              ";",  "System & Low-Level", RunMode::None, "",        ""},

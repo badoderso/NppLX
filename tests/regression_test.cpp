@@ -886,6 +886,70 @@ static void testUiAndPerformance(MainWindow &w, FindReplaceDialog *dlg)
     CHECK(replaceMs < 5000, "101 leere Ersetzungen terminieren unter 5 s");
 }
 
+static void testV170Regressions(MainWindow &w, FindReplaceDialog *dlg)
+{
+    printf("== Regression: v1.7.0 ==\n");
+    CHECK(roleForStyleDescription(QStringLiteral("em")) == "decorator",
+          "roleForStyleDescription erkennt exaktes 'em' als decorator");
+    CHECK(roleForStyleDescription(QStringLiteral("member")) != "decorator",
+          "roleForStyleDescription verwechselt 'member' nicht mit 'em'");
+    CHECK(roleForStyleDescription(QStringLiteral("item")) != "decorator",
+          "roleForStyleDescription verwechselt 'item' nicht mit 'em'");
+
+    const npplx::LangDef *dpr = npplx::findByPath(QStringLiteral("unit.dpr"));
+    const npplx::LangDef *dfm = npplx::findByPath(QStringLiteral("form.dfm"));
+    const npplx::LangDef *pas = npplx::findByPath(QStringLiteral("prog.pas"));
+    CHECK(dpr && dpr->name == QLatin1String("Delphi"), ".dpr wird als Delphi erkannt");
+    CHECK(dfm && dfm->name == QLatin1String("Delphi"), ".dfm wird als Delphi erkannt");
+    CHECK(pas && pas->name == QLatin1String("Pascal"), ".pas wird weiterhin als Pascal erkannt");
+
+    const QString nulPath = QStringLiteral("/tmp/npplx_regression_nul.txt");
+    QByteArray nulBytes("abc\0xyz", 7);
+    CHECK(writeBytes(nulPath, nulBytes), "NUL-Byte-Testdatei angelegt");
+    w.openFile(nulPath);
+    Editor *nulEd = w.currentEditor();
+    CHECK(nulEd && nulEd->filepath == nulPath, "NUL-Byte-Datei wird geoeffnet");
+    CHECK(nulEd && nulEd->SendScintilla(QsciScintilla::SCI_GETLENGTH) == 7,
+          "openFile bewahrt Laenge inkl. eingebettetem NUL-Byte");
+    if (nulEd) nulEd->setModified(false);
+    QFile::remove(nulPath);
+
+    Editor *ed = newDoc(w, QStringLiteral("line1\nline2\nline3\n"));
+    const bool prevLineno = w.flagLineno;
+    w.flagLineno = false;
+    w.updateLineNumberMargin(ed);
+    w.zoom(1);
+    CHECK(ed->marginWidth(0) == 0, "zoom() haelt ausgeblendete Zeilennummern verborgen");
+    w.flagLineno = prevLineno;
+    w.updateLineNumberMargin(ed);
+
+    ed = newDoc(w, QStringLiteral("alpha\nbeta\ngamma\n"));
+    CHECK(w.countMatches(ed, QStringLiteral("^beta$"), true, false, false) == 1,
+          "Regex ^/$ matched mehrzeilig (MultilineOption)");
+    ed->setSelection(1, 0, 1, 4);
+    resetDialog(dlg, QStringLiteral("(?<=^)beta"), QStringLiteral("BETA"), true);
+    dlg->replaceOne();
+    CHECK(ed->text() == QStringLiteral("alpha\nBETA\ngamma\n"),
+          "replaceOne prueft Regex-Lookbehind im Dokumentkontext");
+
+    ed = newDoc(w, QStringLiteral("one\ntwo\n"));
+    ed->setReadOnly(true);
+    ed->setCursorPosition(0, 0);
+    w.deleteLine();
+    w.toggleLineComment();
+    w.convertCase(0);
+    CHECK(ed->text() == QStringLiteral("one\ntwo\n"),
+          "Read-only-Dokument bleibt bei Zeilen-/Kommentar-/Case-Ops unveraendert");
+    ed->setReadOnly(false);
+
+    const QString mdHtml = markdownToHtml(QStringLiteral(
+        "# Meine Überschrift\n\n> Zitat\n\n| A | B |\n|---|---|\n| 1 | 2 |\n"));
+    CHECK(mdHtml.contains(QStringLiteral("<a name=")),
+          "Markdown-Ueberschrift erzeugt Anker");
+    CHECK(mdHtml.contains(QStringLiteral("<table")) && mdHtml.contains(QStringLiteral("Zitat")),
+          "Markdown schliesst Blockquote und Tabelle sauber ab");
+}
+
 int main(int argc, char *argv[])
 {
     qputenv("QT_QPA_PLATFORM", "offscreen");
@@ -913,6 +977,7 @@ int main(int argc, char *argv[])
     testFindInFiles(w);
     testRunnerSecurity(w);
     testUiAndPerformance(w, dlg);
+    testV170Regressions(w, dlg);
 
     for (Editor *ed : w.editors)
         ed->setModified(false);
