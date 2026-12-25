@@ -950,6 +950,79 @@ static void testV170Regressions(MainWindow &w, FindReplaceDialog *dlg)
           "Markdown schliesst Blockquote und Tabelle sauber ab");
 }
 
+static void testV180Regressions(MainWindow &w)
+{
+    printf("== Regression: v1.8.0 ==\n");
+    // 1) Batch REM Wortgrenzen-Guard: REMOVE darf nicht als Kommentar entfernt werden
+    Editor *ed = newDoc(w, QStringLiteral("REMOVE foo\n"));
+    w.applyLexer(ed, QStringLiteral("Batch"));
+    ed->setCursorPosition(0, 0);
+    w.toggleLineComment();
+    CHECK(ed->text().startsWith(QStringLiteral("REM ")),
+          "Batch REM kommentiert REMOVE statt es abzuschneiden");
+
+    // 2) Developer/Text Tools: JSON pretty/minify, Base64, URL, Reverse, SortLen, Strip ANSI
+    ed = newDoc(w, QStringLiteral("{\"a\":1,\"b\":2}"));
+    w.applyTextTool(QStringLiteral("json_pretty"));
+    CHECK(ed->text().contains(QLatin1Char('\n')), "JSON formatieren bricht um");
+    w.applyTextTool(QStringLiteral("json_minify"));
+    CHECK(ed->text() == QStringLiteral("{\"a\":1,\"b\":2}"), "JSON komprimieren entfernt Whitespace");
+
+    ed = newDoc(w, QStringLiteral("hello"));
+    w.applyTextTool(QStringLiteral("b64_enc"));
+    CHECK(ed->text() == QStringLiteral("aGVsbG8="), "Base64 kodieren");
+    w.applyTextTool(QStringLiteral("b64_dec"));
+    CHECK(ed->text() == QStringLiteral("hello"), "Base64 dekodieren");
+
+    ed = newDoc(w, QStringLiteral("a b/c"));
+    w.applyTextTool(QStringLiteral("url_enc"));
+    CHECK(ed->text().contains(QStringLiteral("%20")), "URL kodieren");
+    w.applyTextTool(QStringLiteral("url_dec"));
+    CHECK(ed->text() == QStringLiteral("a b/c"), "URL dekodieren");
+
+    ed = newDoc(w, QStringLiteral("aaa\nb\ncc"));
+    w.applyTextTool(QStringLiteral("reverse_lines"));
+    CHECK(ed->text() == QStringLiteral("cc\nb\naaa"), "Zeilen umkehren");
+    w.applyTextTool(QStringLiteral("sort_len"));
+    CHECK(ed->text() == QStringLiteral("b\ncc\naaa"), "Nach Zeilenlaenge sortieren");
+
+    ed = newDoc(w, QStringLiteral("\x1B[31mred\x1B[0m"));
+    w.applyTextTool(QStringLiteral("strip_ansi"));
+    CHECK(ed->text() == QStringLiteral("red"), "ANSI-Codes entfernen");
+
+    // 3) Reopen Closed Tab
+    const QString tmpPath = QStringLiteral("/tmp/npplx_v180_reopen.txt");
+    CHECK(writeBytes(tmpPath, QByteArray("reopen_ok\n")), "Reopen-Testdatei angelegt");
+    w.openFile(tmpPath);
+    const int idx = w.tabs->currentIndex();
+    CHECK(w.closeTab(idx), "Tab geschlossen");
+    w.reopenClosedTab();
+    CHECK(w.currentEditor() && w.currentEditor()->filepath == tmpPath,
+          "Geschlossener Tab wird wiederhergestellt");
+    QFile::remove(tmpPath);
+
+    // 4) Funktionsliste erkennt Python-Symbole
+    ed = newDoc(w, QStringLiteral("class Foo:\n    def bar(self):\n        pass\n"));
+    w.applyLexer(ed, QStringLiteral("Python"));
+    w.dockSymbols->setVisible(true);
+    w.refreshSymbols();
+    CHECK(w.symbolList->count() >= 2, "Funktionsliste extrahiert Python-Symbole");
+    w.dockSymbols->setVisible(false);
+
+    // 5) Markdown: Blockquote & Tabelle nebeneinander + Fenced Code mit fuehrender Leerzeile
+    const QString md = markdownToHtml(QStringLiteral(
+        "| A | B |\n|---|---|\n| 1 | 2 |\n> Zitat\n\n```\n\nline2\n~~~ \nline3\n```\n"));
+    CHECK(md.indexOf(QStringLiteral("<table")) < md.indexOf(QStringLiteral("Zitat")),
+          "Markdown bewahrt Reihenfolge von Tabelle und Blockquote");
+    CHECK(md.contains(QStringLiteral("line3")),
+          "Markdown-Codeblock schliesst nicht durch abweichenden Fence");
+
+    // 6) readTextFileBest lehnt Verzeichnisse ab
+    QString err;
+    (void)readTextFileBest(QStringLiteral("/tmp"), &err);
+    CHECK(!err.isEmpty(), "readTextFileBest lehnt Verzeichnis ab");
+}
+
 int main(int argc, char *argv[])
 {
     qputenv("QT_QPA_PLATFORM", "offscreen");
@@ -978,6 +1051,7 @@ int main(int argc, char *argv[])
     testRunnerSecurity(w);
     testUiAndPerformance(w, dlg);
     testV170Regressions(w, dlg);
+    testV180Regressions(w);
 
     for (Editor *ed : w.editors)
         ed->setModified(false);

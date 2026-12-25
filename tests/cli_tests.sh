@@ -12,6 +12,9 @@ export XDG_DATA_HOME="$TMP/data"
 export XDG_CACHE_HOME="$TMP/cache"
 mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME"
 export QT_QPA_PLATFORM=offscreen
+# Avoid blocking on desktop IBus/D-Bus in headless CLI tests.
+export DBUS_SESSION_BUS_ADDRESS=""
+export QT_IM_MODULE=""
 checks=0
 failures=0
 

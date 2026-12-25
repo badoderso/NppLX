@@ -1,3 +1,24 @@
+npplx (1.8.0-1) resolute; urgency=medium
+
+  * New Notepad++ powerhouse features: Function List / Symbol Outline dock
+    (Ctrl+Shift+J, live filter + click-to-jump for C/C++, Python, JS/TS, Rust,
+    Go, Markdown, JSON, INI/TOML), Macro Recording & Playback (Makro menu,
+    Ctrl+Shift+M / Ctrl+Shift+P / repeat N times), Reopen Closed Tab
+    (Ctrl+Shift+T), Reload File (Ctrl+Alt+R), Multi-Cursor (Alt+D Select Next,
+    Ctrl+Shift+L Select All), Developer & Text Tools (JSON pretty/minify,
+    Base64, URL encode/decode, SHA-256 copy, Reverse Lines, Sort by Length,
+    Strip ANSI), Code Folding (Ctrl+Alt+F / Ctrl+Alt+U), Side-by-Side Document
+    Compare / Diff (Alt+Shift+D), and drag-and-drop file opening.
+  * Bug fixes: fix Scintilla RGB/BGR channel swap on search highlight, regex
+    find focus guard, Markdown adjacent table/blockquote ordering & fenced code
+    block matching/leading blank lines, .mdx CLI PDF support, docId-safe
+    resultsTree jumps, regex-limit loop break, dir/FIFO/read-error checks,
+    saved-only session active index, word-token comment guard (REM/C), zoom
+    preserving bold/italic lexer styles, themeKey normalization, and closeTab
+    Cancel propagation in Close Others.
+
+ -- badoderso <badoderso@users.noreply.github.com>  Fri, 25 Dec 2026 20:55:00 +0100
+
 npplx (1.7.0-1) resolute; urgency=medium
 
   * Major desktop UI polish: borderless hover-pill tab close buttons, seamless
