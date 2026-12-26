@@ -15,6 +15,7 @@
 #include <QColor>
 #include <QComboBox>
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QDesktopServices>
 #include <QElapsedTimer>
 #include <QEvent>
@@ -28,6 +29,7 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFileSystemWatcher>
 #include <QFont>
 #include <QFontDatabase>
 #include <QGridLayout>
@@ -71,6 +73,7 @@
 #include <QSettings>
 #include <QShortcut>
 #include <QSignalBlocker>
+#include <QSplitter>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QStringDecoder>
@@ -80,6 +83,7 @@
 #include <QStyleOption>
 #include <QTabWidget>
 #include <QTabBar>
+#include <QTextBlock>
 #include <QTextBrowser>
 #include <QTextDocument>
 #include <QTextStream>
@@ -92,6 +96,8 @@
 #include <QVBoxLayout>
 #include <QVector>
 #include <Qsci/qsciscintilla.h>
+#include <Qsci/qscicommand.h>
+#include <Qsci/qscicommandset.h>
 #include <Qsci/qsciglobal.h>
 
 #if QSCINTILLA_VERSION < 0x020d00
@@ -944,6 +950,27 @@ public:
         setFolding(QsciScintilla::BoxedTreeFoldStyle, 1);
         setAutoCompletionSource(QsciScintilla::AcsDocument);
         setAutoCompletionThreshold(2);
+        // Unbind QScintilla default shortcuts that collide with MainWindow actions
+        if (QsciCommandSet *cmds = standardCommands()) {
+            static const QsciCommand::Command conflicted[] = {
+                QsciCommand::LineDelete,
+                QsciCommand::LineCopy,
+                QsciCommand::LineCut,
+                QsciCommand::SelectionDuplicate,
+                QsciCommand::WordPartLeft,
+                QsciCommand::WordPartLeftExtend,
+                QsciCommand::SelectionLowerCase,
+                QsciCommand::SelectionUpperCase,
+                QsciCommand::ZoomIn,
+                QsciCommand::ZoomOut,
+            };
+            for (QsciCommand::Command id : conflicted) {
+                if (QsciCommand *cmd = cmds->find(id)) {
+                    cmd->setKey(0);
+                    cmd->setAlternateKey(0);
+                }
+            }
+        }
     }
 
     QString filepath;      // empty = untitled
@@ -2323,8 +2350,17 @@ public:
         tabBar->setExpanding(false);
         tabBar->setElideMode(Qt::ElideRight);
         tabBar->setUsesScrollButtons(true);
+        tabBar->setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(tabBar, &QTabBar::customContextMenuRequested, this,
+                [this, tabBar](const QPoint &pt) { showTabContextMenu(tabBar->tabAt(pt), tabBar->mapToGlobal(pt)); });
         connect(tabs, &QTabWidget::currentChanged, this, [this](int){ onTabChanged(); });
-        setCentralWidget(tabs);
+        editorSplitter = new QSplitter(Qt::Horizontal, this);
+        editorSplitter->setChildrenCollapsible(false);
+        editorSplitter->addWidget(tabs);
+        setCentralWidget(editorSplitter);
+        fsWatcher = new QFileSystemWatcher(this);
+        connect(fsWatcher, &QFileSystemWatcher::fileChanged, this,
+                [this](const QString &path) { onExternalFileChanged(path); });
 
         findTimer = new QTimer(this);
         findTimer->setSingleShot(true);
@@ -2391,6 +2427,10 @@ public:
 
     ~MainWindow() override
     {
+        if (splitEditor && splitDocPtr) {
+            splitEditor->SendScintilla(QsciScintillaBase::SCI_RELEASEDOCUMENT, 0, splitDocPtr);
+            splitDocPtr = nullptr;
+        }
         // Child widgets can emit signals while the QMainWindow/QObject bases
         // destroy them. Disconnect every child-to-window connection while all
         // derived members are still alive; otherwise visibilityChanged can
@@ -2424,10 +2464,20 @@ public:
     QListWidget *symbolList = nullptr;
     QTimer *symbolTimer = nullptr;
     QAction *actSymbolsDock = nullptr;
+    QDockWidget *dockMap = nullptr;
+    QWidget *mapWidget = nullptr;
+    QAction *actMapDock = nullptr;
+    QSplitter *editorSplitter = nullptr;
+    QPointer<Editor> splitEditor;
+    void *splitDocPtr = nullptr;
+    QAction *actSplitView = nullptr;
+    QFileSystemWatcher *fsWatcher = nullptr;
     bool macroRecording = false;
+    QPointer<Editor> macroEditor;
     struct MacroStep {
         unsigned int msg = 0;
         unsigned long w = 0;
+        intptr_t lInt = 0;
         QByteArray l;
         bool hasStr = false;
     };
@@ -2583,9 +2633,7 @@ public:
         connect(ed, &QsciScintilla::cursorPositionChanged, this,
                 [this](int, int){ updateStatus(); });
         connect(ed, &QsciScintilla::textChanged, this, [this, ed]{
-            if (dockSymbols && !dockSymbols->isHidden())
-            refreshSymbols();
-        updateStatus();
+            updateStatus();
             if (findDialog)
                 findDialog->invalidateRegexCache(ed);
             if (mdTimer)
@@ -2593,25 +2641,36 @@ public:
             if (dockSymbols && !dockSymbols->isHidden() && symbolTimer)
                 symbolTimer->start();
         });
+        connect(ed, &QsciScintillaBase::SCN_URIDROPPED, this, [this](const QUrl &url){
+            const QString local = url.toLocalFile();
+            if (!local.isEmpty())
+                openFile(local);
+        });
         connect(ed, &QsciScintilla::marginClicked, this,
                 [this, ed](int margin, int line, Qt::KeyboardModifiers) {
-                    if (margin == 1) {
-                        ed->SendScintilla(QsciScintillaBase::SCI_TOGGLEFOLD,
-                                          static_cast<long>(line));
-                    } else if (margin == 2) {
+                    if (margin == 2)
                         toggleBookmarkAt(ed, line);
-                    }
                 });
         connect(ed, &QsciScintillaBase::SCN_MACRORECORD, this,
-                [this](unsigned int msg, unsigned long wParam, void *lParam) {
-                    if (!macroRecording || macroSteps.size() >= 10000)
+                [this, ed](unsigned int msg, unsigned long wParam, void *lParam) {
+                    if (!macroRecording || macroEditor != ed || macroSteps.size() >= 10000)
                         return;
                     MacroStep ms;
                     ms.msg = msg;
                     ms.w = wParam;
-                    if (msg == QsciScintillaBase::SCI_REPLACESEL && lParam) {
+                    if (lParam && (msg == QsciScintillaBase::SCI_REPLACESEL ||
+                                   msg == QsciScintillaBase::SCI_INSERTTEXT ||
+                                   msg == QsciScintillaBase::SCI_SEARCHNEXT ||
+                                   msg == QsciScintillaBase::SCI_SEARCHPREV)) {
                         ms.hasStr = true;
                         ms.l = QByteArray(static_cast<const char *>(lParam));
+                    } else if (lParam && (msg == QsciScintillaBase::SCI_ADDTEXT ||
+                                          msg == QsciScintillaBase::SCI_APPENDTEXT)) {
+                        ms.hasStr = true;
+                        ms.l = QByteArray(static_cast<const char *>(lParam),
+                                          static_cast<int>(wParam));
+                    } else {
+                        ms.lInt = reinterpret_cast<intptr_t>(lParam);
                     }
                     macroSteps.append(ms);
                 });
@@ -2713,11 +2772,12 @@ public:
     void addEditor(Editor *ed, const QString &title)
     {
         editors.append(ed);
+        ed->detectEol(ed->text());
         const int index = tabs->addTab(ed, title);
         installTabCloseButton(ed, index);
         tabs->setCurrentIndex(index);
         configureEditor(ed);
-        ed->detectEol(ed->text());
+        syncEditorActions();
     }
 
     void newDocument()
@@ -3017,6 +3077,18 @@ public:
                 closedFiles.removeLast();
         }
         editors.removeAll(ed);
+        if (fsWatcher && !ed->filepath.isEmpty()) {
+            bool stillOpen = false;
+            for (Editor *other : editors) {
+                if (other && !other->filepath.isEmpty() &&
+                    pathsReferToSameFile(other->filepath, ed->filepath)) {
+                    stillOpen = true;
+                    break;
+                }
+            }
+            if (!stillOpen)
+                fsWatcher->removePath(ed->filepath);
+        }
         QPointer<QWidget> button =
             tabs->tabBar()->tabButton(index, QTabBar::RightSide);
         tabs->removeTab(index);
@@ -3034,16 +3106,25 @@ public:
     {
         while (!closedFiles.isEmpty()) {
             const QString path = closedFiles.takeFirst();
-            if (QFileInfo::exists(path)) {
-                openFile(path);
-                return;
+            if (!QFileInfo::exists(path))
+                continue;
+            bool alreadyOpen = false;
+            for (Editor *e : editors) {
+                if (e && !e->filepath.isEmpty() && pathsReferToSameFile(e->filepath, path)) {
+                    alreadyOpen = true;
+                    break;
+                }
             }
+            if (alreadyOpen)
+                continue;
+            openFile(path);
+            return;
         }
         statusBar()->showMessage(
             I18n::t(QStringLiteral("Keine geschlossenen Tabs zum Wiederherstellen.")), 3000);
     }
 
-    // ---- v1.8.0: Multi-Cursor (Alt+D / Ctrl+Shift+L) ----
+    // ---- v1.9.0: Multi-Cursor (Alt+D / Ctrl+Shift+L) ----
     void selectNextOccurrence()
     {
         Editor *ed = currentEditor();
@@ -3065,21 +3146,54 @@ public:
         if (needle.isEmpty())
             return;
         const long docLen = ed->SendScintilla(QsciScintillaBase::SCI_GETLENGTH);
+        const long savedFlags = ed->SendScintilla(QsciScintillaBase::SCI_GETSEARCHFLAGS);
+        const long savedStart = ed->SendScintilla(QsciScintillaBase::SCI_GETTARGETSTART);
+        const long savedEnd = ed->SendScintilla(QsciScintillaBase::SCI_GETTARGETEND);
+        const long numSels = ed->SendScintilla(QsciScintillaBase::SCI_GETSELECTIONS);
+        auto isSelected = [&](long s, long e) -> bool {
+            for (long i = 0; i < numSels; ++i) {
+                const long ss = ed->SendScintilla(QsciScintillaBase::SCI_GETSELECTIONNSTART, i);
+                const long se = ed->SendScintilla(QsciScintillaBase::SCI_GETSELECTIONNEND, i);
+                if (s == ss && e == se)
+                    return true;
+            }
+            return false;
+        };
         const long lastEnd = ed->SendScintilla(QsciScintillaBase::SCI_GETSELECTIONEND);
         ed->SendScintilla(QsciScintillaBase::SCI_SETSEARCHFLAGS, 0);
-        ed->SendScintilla(QsciScintillaBase::SCI_SETTARGETSTART, lastEnd);
-        ed->SendScintilla(QsciScintillaBase::SCI_SETTARGETEND, docLen);
-        long found = ed->SendScintilla(QsciScintillaBase::SCI_SEARCHINTARGET,
-                                       static_cast<uintptr_t>(needle.size()), needle.constData());
-        if (found < 0) {
-            ed->SendScintilla(QsciScintillaBase::SCI_SETTARGETSTART, 0);
-            ed->SendScintilla(QsciScintillaBase::SCI_SETTARGETEND, lastEnd);
-            found = ed->SendScintilla(QsciScintillaBase::SCI_SEARCHINTARGET,
-                                      static_cast<uintptr_t>(needle.size()), needle.constData());
-        }
-        if (found >= 0) {
-            const long fEnd = ed->SendScintilla(QsciScintillaBase::SCI_GETTARGETEND);
+        auto findNextUnselected = [&](long from, long to, long &outStart, long &outEnd) -> bool {
+            long cur = from;
+            while (cur < to) {
+                ed->SendScintilla(QsciScintillaBase::SCI_SETTARGETSTART, cur);
+                ed->SendScintilla(QsciScintillaBase::SCI_SETTARGETEND, to);
+                const long f = ed->SendScintilla(QsciScintillaBase::SCI_SEARCHINTARGET,
+                                                 static_cast<uintptr_t>(needle.size()),
+                                                 needle.constData());
+                if (f < 0)
+                    return false;
+                const long fe = ed->SendScintilla(QsciScintillaBase::SCI_GETTARGETEND);
+                if (!isSelected(f, fe)) {
+                    outStart = f;
+                    outEnd = fe;
+                    return true;
+                }
+                cur = qMax(fe, f + 1);
+            }
+            return false;
+        };
+        long found = -1, fEnd = -1;
+        bool ok = findNextUnselected(lastEnd, docLen, found, fEnd);
+        if (!ok)
+            ok = findNextUnselected(0, lastEnd, found, fEnd);
+        ed->SendScintilla(QsciScintillaBase::SCI_SETSEARCHFLAGS, savedFlags);
+        ed->SendScintilla(QsciScintillaBase::SCI_SETTARGETSTART, savedStart);
+        ed->SendScintilla(QsciScintillaBase::SCI_SETTARGETEND, savedEnd);
+        if (ok) {
             ed->SendScintilla(QsciScintillaBase::SCI_ADDSELECTION, fEnd, found);
+            ed->SendScintilla(QsciScintillaBase::SCI_SCROLLCARET);
+        } else {
+            statusBar()->showMessage(
+                I18n::t(QStringLiteral("Alle Vorkommen bereits markiert.")), 2500);
         }
     }
 
@@ -3094,10 +3208,18 @@ public:
         if (needle.isEmpty())
             return;
         const long docLen = ed->SendScintilla(QsciScintillaBase::SCI_GETLENGTH);
+        const long savedFlags = ed->SendScintilla(QsciScintillaBase::SCI_GETSEARCHFLAGS);
+        const long savedStart = ed->SendScintilla(QsciScintillaBase::SCI_GETTARGETSTART);
+        const long savedEnd = ed->SendScintilla(QsciScintillaBase::SCI_GETTARGETEND);
         ed->SendScintilla(QsciScintillaBase::SCI_SETSEARCHFLAGS, 0);
         long pos = 0;
         int added = 0;
-        while (pos < docLen && added < 500) {
+        bool capped = false;
+        while (pos < docLen) {
+            if (added >= 500) {
+                capped = true;
+                break;
+            }
             ed->SendScintilla(QsciScintillaBase::SCI_SETTARGETSTART, pos);
             ed->SendScintilla(QsciScintillaBase::SCI_SETTARGETEND, docLen);
             const long found = ed->SendScintilla(QsciScintillaBase::SCI_SEARCHINTARGET,
@@ -3112,6 +3234,16 @@ public:
             pos = qMax(fEnd, found + 1);
             ++added;
         }
+        ed->SendScintilla(QsciScintillaBase::SCI_SETSEARCHFLAGS, savedFlags);
+        ed->SendScintilla(QsciScintillaBase::SCI_SETTARGETSTART, savedStart);
+        ed->SendScintilla(QsciScintillaBase::SCI_SETTARGETEND, savedEnd);
+        if (added > 0) {
+            ed->SendScintilla(QsciScintillaBase::SCI_SCROLLCARET);
+            statusBar()->showMessage(
+                capped ? I18n::t(QStringLiteral("%1 Vorkommen markiert (Limit erreicht).")).arg(added)
+                       : I18n::t(QStringLiteral("%1 Vorkommen markiert.")).arg(added),
+                3000);
+        }
     }
 
     // ---- v1.8.0: Code-Faltung ----
@@ -3123,12 +3255,31 @@ public:
         ed->SendScintilla(QsciScintillaBase::SCI_FOLDALL, fold ? 0 : 1);
     }
 
-    // ---- v1.8.0: Entwickler- & Text-Werkzeuge ----
+    // ---- v1.9.0: Entwickler- & Text-Werkzeuge ----
     void applyTextTool(const QString &kind)
     {
         Editor *ed = currentEditor();
         if (!ed)
             return;
+        if (kind == QLatin1String("reverse_lines")) {
+            if (!ed->isReadOnly()) {
+                transformSelectedLines([](QStringList ls) {
+                    std::reverse(ls.begin(), ls.end());
+                    return ls;
+                });
+            }
+            return;
+        }
+        if (kind == QLatin1String("sort_len")) {
+            if (!ed->isReadOnly()) {
+                transformSelectedLines([](QStringList ls) {
+                    std::stable_sort(ls.begin(), ls.end(),
+                        [](const QString &a, const QString &b) { return a.size() < b.size(); });
+                    return ls;
+                });
+            }
+            return;
+        }
         const bool hasSel = ed->hasSelectedText();
         const QString src = hasSel ? ed->selectedText() : ed->text();
         if (kind == QLatin1String("sha256")) {
@@ -3154,35 +3305,42 @@ public:
         } else if (kind == QLatin1String("b64_enc")) {
             dst = QString::fromLatin1(src.toUtf8().toBase64());
         } else if (kind == QLatin1String("b64_dec")) {
-            dst = QString::fromUtf8(QByteArray::fromBase64(src.toLatin1()));
+            auto res = QByteArray::fromBase64Encoding(
+                src.trimmed().toLatin1(), QByteArray::AbortOnBase64DecodingErrors);
+            if (!res) {
+                statusBar()->showMessage(
+                    I18n::t(QStringLiteral("Ungültiges Base64.")), 4000);
+                return;
+            }
+            dst = QString::fromUtf8(res.decoded);
         } else if (kind == QLatin1String("url_enc")) {
             dst = QString::fromLatin1(QUrl::toPercentEncoding(src));
         } else if (kind == QLatin1String("url_dec")) {
             dst = QUrl::fromPercentEncoding(src.toUtf8());
-        } else if (kind == QLatin1String("reverse_lines")) {
-            QStringList lines = src.split(QLatin1Char('\n'));
-            std::reverse(lines.begin(), lines.end());
-            dst = lines.join(QLatin1Char('\n'));
-        } else if (kind == QLatin1String("sort_len")) {
-            QStringList lines = src.split(QLatin1Char('\n'));
-            std::stable_sort(lines.begin(), lines.end(),
-                [](const QString &a, const QString &b) { return a.size() < b.size(); });
-            dst = lines.join(QLatin1Char('\n'));
         } else if (kind == QLatin1String("strip_ansi")) {
-            static const QRegularExpression ansiRe(QStringLiteral("\\x1B\\[[0-9;]*[A-Za-z]"));
+            static const QRegularExpression ansiRe(
+                QStringLiteral("\\x1B(?:\\[[0-?]*[ -/]*[@-~]|\\][^\\x07\\x1B]*(?:\\x07|\\x1B\\\\))"));
             dst.remove(ansiRe);
         }
         if (dst == src)
             return;
         ed->beginUndoAction();
-        if (hasSel)
+        if (hasSel) {
             ed->replaceSelectedText(dst);
-        else
-            ed->setText(dst);
+        } else {
+            int line = 0, col = 0;
+            ed->getCursorPosition(&line, &col);
+            const QByteArray utf8 = dst.toUtf8();
+            ed->SendScintilla(QsciScintillaBase::SCI_CLEARALL);
+            if (!utf8.isEmpty())
+                ed->SendScintilla(QsciScintillaBase::SCI_ADDTEXT,
+                                  static_cast<uintptr_t>(utf8.size()), utf8.constData());
+            ed->setCursorPosition(qMin(line, qMax(0, ed->lines() - 1)), 0);
+        }
         ed->endUndoAction();
     }
 
-    // ---- v1.8.0: Dokumente vergleichen (Side-by-Side Diff) ----
+    // ---- v1.9.0: Dokumente vergleichen (LCS Side-by-Side Diff) ----
     void compareDocumentsDialog()
     {
         if (editors.size() < 2) {
@@ -3192,7 +3350,7 @@ public:
         }
         QDialog dlg(this);
         dlg.setWindowTitle(I18n::t(QStringLiteral("Dokumente vergleichen")));
-        dlg.resize(980, 620);
+        dlg.resize(1040, 660);
         auto *vbox = new QVBoxLayout(&dlg);
         auto *top = new QHBoxLayout;
         auto *cbA = new QComboBox(&dlg);
@@ -3204,61 +3362,207 @@ public:
         }
         cbA->setCurrentIndex(tabs->currentIndex());
         cbB->setCurrentIndex((tabs->currentIndex() + 1) % tabs->count());
+        auto *chkEol = new QCheckBox(I18n::t(QStringLiteral("Zeilenenden ignorieren")), &dlg);
+        chkEol->setChecked(true);
+        auto *btnPrev = new QPushButton(QStringLiteral("↑"), &dlg);
+        auto *btnNext = new QPushButton(QStringLiteral("↓"), &dlg);
+        btnPrev->setToolTip(I18n::t(QStringLiteral("Vorheriger Unterschied")));
+        btnNext->setToolTip(I18n::t(QStringLiteral("Nächster Unterschied")));
         auto *btnRun = new QPushButton(I18n::t(QStringLiteral("Vergleichen")), &dlg);
         auto *lblDiff = new QLabel(&dlg);
         top->addWidget(cbA, 1);
         top->addWidget(cbB, 1);
+        top->addWidget(chkEol);
+        top->addWidget(btnPrev);
+        top->addWidget(btnNext);
         top->addWidget(btnRun);
         top->addWidget(lblDiff);
         vbox->addLayout(top);
         auto *split = new QHBoxLayout;
-        auto *viewA = new QTextBrowser(&dlg);
-        auto *viewB = new QTextBrowser(&dlg);
-        viewA->setFont(font);
-        viewB->setFont(font);
+        auto *viewA = new QPlainTextEdit(&dlg);
+        auto *viewB = new QPlainTextEdit(&dlg);
+        for (QPlainTextEdit *v : {viewA, viewB}) {
+            v->setReadOnly(true);
+            v->setLineWrapMode(QPlainTextEdit::NoWrap);
+            v->setFont(font);
+        }
         split->addWidget(viewA);
         split->addWidget(viewB);
         vbox->addLayout(split, 1);
-        QObject::connect(viewA->verticalScrollBar(), &QScrollBar::valueChanged,
-                         viewB->verticalScrollBar(), &QScrollBar::setValue);
-        QObject::connect(viewB->verticalScrollBar(), &QScrollBar::valueChanged,
-                         viewA->verticalScrollBar(), &QScrollBar::setValue);
+        bool syncing = false;
+        auto syncScroll = [&](QScrollBar *src, QScrollBar *dst) {
+            if (syncing)
+                return;
+            syncing = true;
+            dst->setValue(src->value());
+            syncing = false;
+        };
+        QObject::connect(viewA->verticalScrollBar(), &QScrollBar::valueChanged, &dlg,
+                         [&]{ syncScroll(viewA->verticalScrollBar(), viewB->verticalScrollBar()); });
+        QObject::connect(viewB->verticalScrollBar(), &QScrollBar::valueChanged, &dlg,
+                         [&]{ syncScroll(viewB->verticalScrollBar(), viewA->verticalScrollBar()); });
+        QObject::connect(viewA->horizontalScrollBar(), &QScrollBar::valueChanged, &dlg,
+                         [&]{ syncScroll(viewA->horizontalScrollBar(), viewB->horizontalScrollBar()); });
+        QObject::connect(viewB->horizontalScrollBar(), &QScrollBar::valueChanged, &dlg,
+                         [&]{ syncScroll(viewB->horizontalScrollBar(), viewA->horizontalScrollBar()); });
+
+        QVector<int> diffRows;
+        int curDiffIdx = -1;
         auto runDiff = [&]() {
+            diffRows.clear();
+            curDiffIdx = -1;
             auto *ea = static_cast<Editor *>(tabs->widget(cbA->currentData().toInt()));
             auto *eb = static_cast<Editor *>(tabs->widget(cbB->currentData().toInt()));
             if (!ea || !eb)
                 return;
-            const QStringList la = ea->text().split(QLatin1Char('\n'));
-            const QStringList lb = eb->text().split(QLatin1Char('\n'));
-            const Theme &th = themeByKey(themeKey);
-            const QString delBg = th.dark ? QStringLiteral("#4A1E24") : QStringLiteral("#FFE4E6");
-            const QString addBg = th.dark ? QStringLiteral("#1B3E2B") : QStringLiteral("#DCFCE7");
-            QString ha, hb;
-            ha += QStringLiteral("<pre style='margin:0;'>");
-            hb += QStringLiteral("<pre style='margin:0;'>");
-            const int n = qMax(la.size(), lb.size());
+            auto normLines = [&](const QString &t) {
+                QStringList ls = t.split(QLatin1Char('\n'));
+                if (chkEol->isChecked()) {
+                    for (QString &s : ls)
+                        if (s.endsWith(QLatin1Char('\r')))
+                            s.chop(1);
+                }
+                return ls;
+            };
+            const QStringList la = normLines(ea->text());
+            const QStringList lb = normLines(eb->text());
+            const int na = la.size();
+            const int nb = lb.size();
+            int pre = 0;
+            while (pre < na && pre < nb && la[pre] == lb[pre])
+                ++pre;
+            int suf = 0;
+            while (suf < (na - pre) && suf < (nb - pre) &&
+                   la[na - 1 - suf] == lb[nb - 1 - suf])
+                ++suf;
+            const int ma = na - pre - suf;
+            const int mb = nb - pre - suf;
+            QStringList outA, outB;
+            QVector<int> tagA, tagB;  // 0=same, 1=del, 2=add, 3=pad
+            for (int i = 0; i < pre; ++i) {
+                outA << QStringLiteral("%1 | %2").arg(i + 1, 4).arg(la[i]);
+                outB << QStringLiteral("%1 | %2").arg(i + 1, 4).arg(lb[i]);
+                tagA << 0; tagB << 0;
+            }
             int diffs = 0;
-            for (int i = 0; i < n; ++i) {
-                const QString sa = i < la.size() ? la.at(i) : QString();
-                const QString sb = i < lb.size() ? lb.at(i) : QString();
-                if (sa == sb) {
-                    ha += QStringLiteral("%1\n").arg(mdEscape(sa));
-                    hb += QStringLiteral("%1\n").arg(mdEscape(sb));
-                } else {
-                    ++diffs;
-                    ha += QStringLiteral("<span style='background:%1;'>%2</span>\n")
-                              .arg(delBg, mdEscape(sa.isEmpty() ? QStringLiteral(" ") : sa));
-                    hb += QStringLiteral("<span style='background:%1;'>%2</span>\n")
-                              .arg(addBg, mdEscape(sb.isEmpty() ? QStringLiteral(" ") : sb));
+            if (static_cast<qint64>(ma) * static_cast<qint64>(mb) <= 4000000LL) {
+                // Prefix/suffix-trimmed DP LCS diff
+                const int cols = mb + 1;
+                QVector<int> dp((ma + 1) * cols, 0);
+                for (int i = ma - 1; i >= 0; --i) {
+                    for (int j = mb - 1; j >= 0; --j) {
+                        if (la[pre + i] == lb[pre + j])
+                            dp[i * cols + j] = 1 + dp[(i + 1) * cols + (j + 1)];
+                        else
+                            dp[i * cols + j] = qMax(dp[(i + 1) * cols + j], dp[i * cols + (j + 1)]);
+                    }
+                }
+                int i = 0, j = 0;
+                while (i < ma && j < mb) {
+                    if (la[pre + i] == lb[pre + j]) {
+                        outA << QStringLiteral("%1 | %2").arg(pre + i + 1, 4).arg(la[pre + i]);
+                        outB << QStringLiteral("%1 | %2").arg(pre + j + 1, 4).arg(lb[pre + j]);
+                        tagA << 0; tagB << 0;
+                        ++i; ++j;
+                    } else if (dp[(i + 1) * cols + j] >= dp[i * cols + (j + 1)]) {
+                        diffRows << outA.size();
+                        outA << QStringLiteral("%1 | %2").arg(pre + i + 1, 4).arg(la[pre + i]);
+                        outB << QStringLiteral("     | ");
+                        tagA << 1; tagB << 3;
+                        ++diffs; ++i;
+                    } else {
+                        diffRows << outA.size();
+                        outA << QStringLiteral("     | ");
+                        outB << QStringLiteral("%1 | %2").arg(pre + j + 1, 4).arg(lb[pre + j]);
+                        tagA << 3; tagB << 2;
+                        ++diffs; ++j;
+                    }
+                }
+                while (i < ma) {
+                    diffRows << outA.size();
+                    outA << QStringLiteral("%1 | %2").arg(pre + i + 1, 4).arg(la[pre + i]);
+                    outB << QStringLiteral("     | ");
+                    tagA << 1; tagB << 3;
+                    ++diffs; ++i;
+                }
+                while (j < mb) {
+                    diffRows << outA.size();
+                    outA << QStringLiteral("     | ");
+                    outB << QStringLiteral("%1 | %2").arg(pre + j + 1, 4).arg(lb[pre + j]);
+                    tagA << 3; tagB << 2;
+                    ++diffs; ++j;
+                }
+            } else {
+                const int m = qMax(ma, mb);
+                for (int k = 0; k < m; ++k) {
+                    const QString sa = k < ma ? la[pre + k] : QString();
+                    const QString sb = k < mb ? lb[pre + k] : QString();
+                    if (sa == sb) {
+                        outA << QStringLiteral("%1 | %2").arg(pre + k + 1, 4).arg(sa);
+                        outB << QStringLiteral("%1 | %2").arg(pre + k + 1, 4).arg(sb);
+                        tagA << 0; tagB << 0;
+                    } else {
+                        diffRows << outA.size();
+                        outA << (k < ma ? QStringLiteral("%1 | %2").arg(pre + k + 1, 4).arg(sa) : QStringLiteral("     | "));
+                        outB << (k < mb ? QStringLiteral("%1 | %2").arg(pre + k + 1, 4).arg(sb) : QStringLiteral("     | "));
+                        tagA << (k < ma ? 1 : 3);
+                        tagB << (k < mb ? 2 : 3);
+                        ++diffs;
+                    }
                 }
             }
-            ha += QStringLiteral("</pre>");
-            hb += QStringLiteral("</pre>");
-            viewA->setHtml(ha);
-            viewB->setHtml(hb);
+            for (int k = 0; k < suf; ++k) {
+                const int ia = na - suf + k;
+                const int ib = nb - suf + k;
+                outA << QStringLiteral("%1 | %2").arg(ia + 1, 4).arg(la[ia]);
+                outB << QStringLiteral("%1 | %2").arg(ib + 1, 4).arg(lb[ib]);
+                tagA << 0; tagB << 0;
+            }
+            viewA->setPlainText(outA.join(QLatin1Char('\n')));
+            viewB->setPlainText(outB.join(QLatin1Char('\n')));
+            const Theme &th = themeByKey(themeKey);
+            const QColor delBg(th.dark ? QStringLiteral("#4A1E24") : QStringLiteral("#FFE4E6"));
+            const QColor addBg(th.dark ? QStringLiteral("#1B3E2B") : QStringLiteral("#DCFCE7"));
+            const QColor padBg(th.dark ? QStringLiteral("#252932") : QStringLiteral("#EEF0F4"));
+            auto applyShade = [&](QPlainTextEdit *v, const QVector<int> &tags) {
+                QList<QTextEdit::ExtraSelection> sels;
+                QTextBlock blk = v->document()->firstBlock();
+                for (int r = 0; r < tags.size() && blk.isValid(); ++r, blk = blk.next()) {
+                    if (tags[r] == 0)
+                        continue;
+                    QTextEdit::ExtraSelection sel;
+                    sel.format.setProperty(QTextFormat::FullWidthSelection, true);
+                    sel.format.setBackground(tags[r] == 1 ? delBg : (tags[r] == 2 ? addBg : padBg));
+                    sel.cursor = QTextCursor(blk);
+                    sels.append(sel);
+                }
+                v->setExtraSelections(sels);
+            };
+            applyShade(viewA, tagA);
+            applyShade(viewB, tagB);
             lblDiff->setText(I18n::t(QStringLiteral("%1 Unterschiede")).arg(diffs));
         };
+        auto jumpDiff = [&](int step) {
+            if (diffRows.isEmpty())
+                return;
+            if (curDiffIdx < 0)
+                curDiffIdx = (step > 0) ? 0 : (diffRows.size() - 1);
+            else
+                curDiffIdx = (curDiffIdx + step + diffRows.size()) % diffRows.size();
+            const int row = diffRows[curDiffIdx];
+            QTextBlock blk = viewA->document()->findBlockByNumber(row);
+            if (blk.isValid()) {
+                QTextCursor cur(blk);
+                viewA->setTextCursor(cur);
+                viewA->centerCursor();
+            }
+        };
         QObject::connect(btnRun, &QPushButton::clicked, &dlg, runDiff);
+        QObject::connect(cbA, QOverload<int>::of(&QComboBox::currentIndexChanged), &dlg, runDiff);
+        QObject::connect(cbB, QOverload<int>::of(&QComboBox::currentIndexChanged), &dlg, runDiff);
+        QObject::connect(chkEol, &QCheckBox::toggled, &dlg, runDiff);
+        QObject::connect(btnNext, &QPushButton::clicked, &dlg, [&]{ jumpDiff(1); });
+        QObject::connect(btnPrev, &QPushButton::clicked, &dlg, [&]{ jumpDiff(-1); });
         runDiff();
         dlg.exec();
     }
@@ -3273,7 +3577,25 @@ public:
                 break;
             if (!maybeSave(ed))
                 return;
+            if (!ed->filepath.isEmpty()) {
+                closedFiles.removeAll(ed->filepath);
+                closedFiles.prepend(ed->filepath);
+                while (closedFiles.size() > 20)
+                    closedFiles.removeLast();
+            }
             editors.removeAll(ed);
+        if (fsWatcher && !ed->filepath.isEmpty()) {
+            bool stillOpen = false;
+            for (Editor *other : editors) {
+                if (other && !other->filepath.isEmpty() &&
+                    pathsReferToSameFile(other->filepath, ed->filepath)) {
+                    stillOpen = true;
+                    break;
+                }
+            }
+            if (!stillOpen)
+                fsWatcher->removePath(ed->filepath);
+        }
             QPointer<QWidget> button = tabs->tabBar()->tabButton(
                 tabs->count() - 1, QTabBar::RightSide);
             tabs->removeTab(tabs->count() - 1);
@@ -3673,6 +3995,8 @@ public:
         updateWindowTitle();
         if (dockSymbols && !dockSymbols->isHidden())
             refreshSymbols();
+        if (splitEditor && splitEditor->isVisible())
+            toggleSplitView(true);
         updateStatus();
         syncMdDock();
         updateRunVisibility();
@@ -3702,16 +4026,33 @@ public:
         }
         int line = 0, index = 0;
         ed->getCursorPosition(&line, &index);
-        labelPos->setText(I18n::t(QStringLiteral("Zeile %1, Spalte %2"))
-                          .arg(line + 1).arg(index + 1));
+        const long numSels = ed->SendScintilla(QsciScintillaBase::SCI_GETSELECTIONS);
+        QString posText = I18n::t(QStringLiteral("Zeile %1, Spalte %2"))
+                              .arg(line + 1).arg(index + 1);
+        if (numSels > 1)
+            posText += QStringLiteral(" (%1×)").arg(numSels);
+        if (macroRecording)
+            posText += QStringLiteral(" [REC]");
+        labelPos->setText(posText);
         const qlonglong length = static_cast<qlonglong>(
             ed->SendScintilla(QsciScintillaBase::SCI_GETLENGTH));
-        labelLen->setText(I18n::t(QStringLiteral("Länge: %1 Bytes")).arg(length));
+        QString lenText = I18n::t(QStringLiteral("Länge: %1 Bytes | %2 Zl."))
+                              .arg(length).arg(qMax(1, ed->lines()));
+        if (ed->hasSelectedText()) {
+            const int selLen = ed->selectedText().size();
+            lenText += QStringLiteral(" (Sel: %1)").arg(selLen);
+        }
+        labelLen->setText(lenText);
         const QString encoding = Editor::encodingName(ed->encoding);
-        labelInfo->setText(QStringLiteral("%1 | %2 | %3")
+        QString info = QStringLiteral("%1 | %2 | %3")
             .arg(encoding, Editor::eolName(ed->eolMode()),
                  ed->lang.isEmpty() ? I18n::t(QStringLiteral("Normaltext"))
-                                    : ed->lang));
+                                    : ed->lang);
+        if (ed->isReadOnly())
+            info += QStringLiteral(" | RO");
+        labelInfo->setText(info);
+        if (mapWidget && mapWidget->isVisible())
+            mapWidget->update();
     }
 
     void cycleTab(int step)
@@ -3947,7 +4288,8 @@ protected:
             } else if (!path.isEmpty()) {
                 openFile(path);
                 for (Editor *candidate : editors) {
-                    if (candidate && candidate->filepath == path) {
+                    if (candidate && !candidate->filepath.isEmpty() &&
+                        pathsReferToSameFile(candidate->filepath, path)) {
                         ed = candidate;
                         break;
                     }
@@ -4075,6 +4417,100 @@ protected:
             if (vis)
                 refreshSymbols();
         });
+
+        // -- v1.9.0: Dokumentenübersicht (Minimap) Dock ------------------------
+        class DocMapWidget : public QWidget {
+        public:
+            explicit DocMapWidget(MainWindow *w, QWidget *parent = nullptr)
+                : QWidget(parent), mw_(w) {
+                setMinimumWidth(96);
+                setCursor(Qt::PointingHandCursor);
+            }
+        protected:
+            void paintEvent(QPaintEvent *) override {
+                QPainter p(this);
+                const Theme &th = themeByKey(mw_->themeKey);
+                p.fillRect(rect(), th.bg.darker(th.dark ? 112 : 103));
+                Editor *ed = mw_->currentEditor();
+                if (!ed)
+                    return;
+                const int total = qMax(1, ed->lines());
+                const int h = qMax(1, height());
+                const double lineH = qMin(3.0, static_cast<double>(h) / total);
+                const long firstVis = ed->SendScintilla(QsciScintillaBase::SCI_GETFIRSTVISIBLELINE);
+                const long linesOnScreen = ed->SendScintilla(QsciScintillaBase::SCI_LINESONSCREEN);
+                // Viewport highlight
+                const int vy = static_cast<int>(firstVis * lineH);
+                const int vh = qMax(12, static_cast<int>(linesOnScreen * lineH));
+                QColor vp = th.selBg;
+                vp.setAlpha(th.dark ? 80 : 60);
+                p.fillRect(0, vy, width(), vh, vp);
+                p.setPen(QPen(th.caret, 1));
+                p.drawRect(0, vy, width() - 1, qMax(1, vh - 1));
+                // Compact indent-aware line bars
+                QColor barCol = th.fg;
+                barCol.setAlpha(125);
+                QColor bmCol = chromeFor(th).accent;
+                const int step = qMax(1, static_cast<int>(total / qMax(1, h / 2)));
+                const unsigned int bmMask = (ed->bmMarker >= 0) ? (1u << ed->bmMarker) : 0u;
+                for (int ln = 0; ln < total; ln += step) {
+                    const int y = static_cast<int>(ln * lineH);
+                    if (y >= h)
+                        break;
+                    if (bmMask && (ed->markersAtLine(ln) & bmMask))
+                        p.fillRect(0, y, 4, qMax(2, static_cast<int>(lineH)), bmCol);
+                    const QString txt = ed->text(ln);
+                    int indent = 0;
+                    while (indent < txt.size() && (txt[indent] == QLatin1Char(' ') || txt[indent] == QLatin1Char('\t')))
+                        ++indent;
+                    const int len = txt.trimmed().size();
+                    if (len > 0) {
+                        const int x = qMin(width() - 6, 5 + indent);
+                        const int w = qMin(width() - x - 2, qMax(4, len));
+                        p.fillRect(x, y, w, qMax(1, static_cast<int>(lineH * 0.7)), barCol);
+                    }
+                }
+            }
+            void mousePressEvent(QMouseEvent *ev) override { jumpToY(ev->position().y()); }
+            void mouseMoveEvent(QMouseEvent *ev) override {
+                if (ev->buttons() & Qt::LeftButton)
+                    jumpToY(ev->position().y());
+            }
+        private:
+            void jumpToY(double y) {
+                Editor *ed = mw_->currentEditor();
+                if (!ed || height() <= 0)
+                    return;
+                const int total = qMax(1, ed->lines());
+                const double lineH = qMin(3.0, static_cast<double>(height()) / total);
+                const int target = qBound(0, static_cast<int>(y / qMax(0.1, lineH)), total - 1);
+                const long linesOnScreen = ed->SendScintilla(QsciScintillaBase::SCI_LINESONSCREEN);
+                ed->SendScintilla(QsciScintillaBase::SCI_SETFIRSTVISIBLELINE,
+                                  qMax(0L, static_cast<long>(target) - linesOnScreen / 2));
+                update();
+            }
+            MainWindow *mw_;
+        };
+        auto *mapHeader = new QLabel(I18n::t(QStringLiteral("Dokumentenübersicht")));
+        mapWidget = new DocMapWidget(this);
+        dockMap = new QDockWidget(I18n::t(QStringLiteral("Dokumentenübersicht")), this);
+        dockMap->setWidget(mapWidget);
+        dockMap->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+        dockMap->setFeatures(QDockWidget::DockWidgetClosable
+                             | QDockWidget::DockWidgetMovable
+                             | QDockWidget::DockWidgetFloatable);
+        installDockTitleBar(dockMap, mapHeader, {}, themeByKey(themeKey));
+        dockMap->setMinimumWidth(110);
+        dockMap->hide();
+        addDockWidget(Qt::RightDockWidgetArea, dockMap);
+        connect(dockMap, &QDockWidget::visibilityChanged, this, [this](bool vis) {
+            if (actMapDock) {
+                const QSignalBlocker b(actMapDock);
+                actMapDock->setChecked(vis);
+            }
+            if (vis && mapWidget)
+                mapWidget->update();
+        });
     }
 
     void refreshSymbols()
@@ -4088,18 +4524,26 @@ protected:
         const QString lang = ed->lang;
         static const QRegularExpression mdRe(QStringLiteral("^\\s{0,3}(#{1,6})\\s+(.+)$"));
         static const QRegularExpression pyRe(QStringLiteral("^\\s*(?:async\\s+)?(def|class)\\s+([A-Za-z_][A-Za-z0-9_]*)"));
-        static const QRegularExpression jsRe(QStringLiteral("^\\s*(?:export\\s+)?(?:async\\s+)?(function|class)\\s+([A-Za-z_$][A-Za-z0-9_$]*)"));
+        static const QRegularExpression jsRe(QStringLiteral("^\\s*(?:export\\s+)?(?:async\\s+)?(?:(function|class)\\s+([A-Za-z_$][A-Za-z0-9_$]*)|(?:const|let|var)\\s+([A-Za-z_$][A-Za-z0-9_$]*)\\s*=\\s*(?:async\\s*)?(?:\\([^)]*\\)|[A-Za-z_$][A-Za-z0-9_$]*)\\s*=>)"));
         static const QRegularExpression rsRe(QStringLiteral("^\\s*(?:pub(?:\\([^)]*\\))?\\s+)?(?:async\\s+)?(fn|struct|enum|trait|impl)\\s+([A-Za-z_][A-Za-z0-9_]*)"));
         static const QRegularExpression goRe(QStringLiteral("^\\s*(func|type)\\s+(?:\\([^)]*\\)\\s*)?([A-Za-z_][A-Za-z0-9_]*)"));
-        static const QRegularExpression cRe(QStringLiteral("^\\s*(?:(?:class|struct|enum|namespace)\\s+([A-Za-z_][A-Za-z0-9_]*)|(?:[A-Za-z_][A-Za-z0-9_:<>*&\\s]+)\\b([A-Za-z_][A-Za-z0-9_]*)\\s*\\([^;]*\\)\\s*(?:const\\s*)?(?:\\{|$))"));
+        static const QRegularExpression cRe(QStringLiteral("(*LIMIT_MATCH=50000)^\\s*(?:(?:enum\\s+class|class|struct|enum|namespace)\\s+([A-Za-z_][A-Za-z0-9_]*)|(?:[A-Za-z_][A-Za-z0-9_:<>*&]*\\s+){1,4}([A-Za-z_][A-Za-z0-9_]*)\\s*\\([^;]{0,200}\\)\\s*(?:const\\s*)?(?:\\{|$))"));
         static const QRegularExpression iniRe(QStringLiteral("^\\s*\\[([^\\]]+)\\]"));
-        static const QRegularExpression jsonRe(QStringLiteral("^\\s{0,2}\"([^\"]+)\"\\s*:"));
+        static const QRegularExpression jsonRe(QStringLiteral("^\\s{0,4}\"([^\"]+)\"\\s*:"));
+        static const QRegularExpression shRe(QStringLiteral("^\\s*(?:function\\s+)?([A-Za-z_][A-Za-z0-9_]*)\\s*\\(\\s*\\)"));
+        static const QRegularExpression sqlRe(QStringLiteral("^\\s*CREATE\\s+(?:OR\\s+REPLACE\\s+)?(?:TABLE|VIEW|FUNCTION|PROCEDURE|INDEX)\\s+([A-Za-z_][A-Za-z0-9_.]*)"), QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression yamlRe(QStringLiteral("^([A-Za-z_][A-Za-z0-9_-]*)\\s*:"));
 
         const QString filter = symbolFilter ? symbolFilter->text() : QString();
         const QStringList lines = ed->text().split(QLatin1Char('\n'));
         int added = 0;
+        const bool isCFamily = (lang == QLatin1String("C") || lang == QLatin1String("C++") ||
+                                lang == QLatin1String("C#") || lang == QLatin1String("Java") ||
+                                lang == QLatin1String("Objective-C") || lang == QLatin1String("PHP"));
         for (int i = 0; i < lines.size() && added < 500; ++i) {
-            const QString &ln = lines.at(i);
+            QString ln = lines.at(i);
+            if (ln.endsWith(QLatin1Char('\r')))
+                ln.chop(1);
             QString label;
             QRegularExpressionMatch m;
             if (lang == QLatin1String("Markdown")) {
@@ -4110,7 +4554,9 @@ protected:
                     label = QStringLiteral("%1 %2").arg(m.captured(1), m.captured(2));
             } else if (lang == QLatin1String("JavaScript") || lang == QLatin1String("TypeScript")) {
                 if ((m = jsRe.match(ln)).hasMatch())
-                    label = QStringLiteral("%1 %2").arg(m.captured(1), m.captured(2));
+                    label = !m.captured(2).isEmpty()
+                        ? QStringLiteral("%1 %2").arg(m.captured(1), m.captured(2))
+                        : m.captured(3);
             } else if (lang == QLatin1String("Rust")) {
                 if ((m = rsRe.match(ln)).hasMatch())
                     label = QStringLiteral("%1 %2").arg(m.captured(1), m.captured(2));
@@ -4123,11 +4569,21 @@ protected:
             } else if (lang == QLatin1String("INI") || lang == QLatin1String("TOML")) {
                 if ((m = iniRe.match(ln)).hasMatch())
                     label = QStringLiteral("[%1]").arg(m.captured(1));
-            } else {
+            } else if (lang == QLatin1String("Bash") || lang == QLatin1String("Shell")) {
+                if ((m = shRe.match(ln)).hasMatch())
+                    label = m.captured(1);
+            } else if (lang == QLatin1String("SQL")) {
+                if ((m = sqlRe.match(ln)).hasMatch())
+                    label = m.captured(1);
+            } else if (lang == QLatin1String("YAML")) {
+                if ((m = yamlRe.match(ln)).hasMatch())
+                    label = m.captured(1);
+            } else if (isCFamily) {
                 if ((m = cRe.match(ln)).hasMatch()) {
                     const QString name = !m.captured(1).isEmpty() ? m.captured(1) : m.captured(2);
-                    if (name != QLatin1String("if") && name != QLatin1String("for")
-                        && name != QLatin1String("while") && name != QLatin1String("switch"))
+                    if (name != QLatin1String("if") && name != QLatin1String("for") &&
+                        name != QLatin1String("while") && name != QLatin1String("switch") &&
+                        name != QLatin1String("catch") && name != QLatin1String("return"))
                         label = name;
                 }
             }
@@ -4144,19 +4600,22 @@ protected:
 
     void toggleMacroRecord()
     {
-        Editor *ed = currentEditor();
-        if (!ed)
-            return;
         if (!macroRecording) {
+            Editor *ed = currentEditor();
+            if (!ed)
+                return;
             macroSteps.clear();
             macroRecording = true;
+            macroEditor = ed;
             ed->SendScintilla(QsciScintillaBase::SCI_STARTRECORD);
             if (actMacroRecord)
                 actMacroRecord->setText(I18n::t(QStringLiteral("Aufnahme stoppen")));
             statusBar()->showMessage(I18n::t(QStringLiteral("[REC] Makro-Aufnahme läuft ...")));
         } else {
             macroRecording = false;
-            ed->SendScintilla(QsciScintillaBase::SCI_STOPRECORD);
+            if (macroEditor)
+                macroEditor->SendScintilla(QsciScintillaBase::SCI_STOPRECORD);
+            macroEditor.clear();
             if (actMacroRecord)
                 actMacroRecord->setText(I18n::t(QStringLiteral("Aufnahme starten")));
             statusBar()->showMessage(
@@ -4167,17 +4626,22 @@ protected:
     void playMacro(int times = 1)
     {
         Editor *ed = currentEditor();
-        if (!ed || ed->isReadOnly() || macroSteps.isEmpty())
+        if (!ed || ed->isReadOnly())
             return;
         if (macroRecording)
             toggleMacroRecord();
+        if (macroSteps.isEmpty()) {
+            statusBar()->showMessage(I18n::t(QStringLiteral("Kein Makro aufgezeichnet.")), 3000);
+            return;
+        }
+        const int maxReps = qMax(1, qMin(times, 200000 / qMax(1, macroSteps.size())));
         ed->beginUndoAction();
-        for (int r = 0; r < times; ++r) {
+        for (int r = 0; r < maxReps; ++r) {
             for (const MacroStep &st : macroSteps) {
                 if (st.hasStr)
                     ed->SendScintilla(st.msg, st.w, st.l.constData());
                 else
-                    ed->SendScintilla(st.msg, st.w);
+                    ed->SendScintilla(st.msg, st.w, static_cast<long>(st.lInt));
             }
         }
         ed->endUndoAction();
@@ -4188,8 +4652,14 @@ protected:
         Editor *ed = currentEditor();
         if (!ed || ed->filepath.isEmpty())
             return;
-        if (ed->isModified() && !maybeSave(ed))
-            return;
+        if (ed->isModified()) {
+            const auto btn = QMessageBox::question(
+                this, I18n::t(QStringLiteral("Neu laden")),
+                I18n::t(QStringLiteral("Ungespeicherte Änderungen verwerfen und Datei neu laden?")),
+                QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel);
+            if (btn != QMessageBox::Discard)
+                return;
+        }
         QString err;
         const QString text = readTextFileBest(ed->filepath, &err);
         if (!err.isEmpty()) {
@@ -4197,6 +4667,12 @@ protected:
                 I18n::t(QStringLiteral("Datei nicht lesbar: %1")).arg(err), 5000);
             return;
         }
+        int line = 0, col = 0;
+        ed->getCursorPosition(&line, &col);
+        const long firstLine = ed->SendScintilla(QsciScintillaBase::SCI_GETFIRSTVISIBLELINE);
+        const bool wasRo = ed->isReadOnly();
+        if (wasRo)
+            ed->setReadOnly(false);
         const QByteArray utf8 = text.toUtf8();
         ed->SendScintilla(QsciScintillaBase::SCI_CLEARALL);
         if (!utf8.isEmpty())
@@ -4205,8 +4681,13 @@ protected:
         ed->SendScintilla(QsciScintillaBase::SCI_EMPTYUNDOBUFFER);
         ed->SendScintilla(QsciScintillaBase::SCI_SETSAVEPOINT);
         ed->setModified(false);
-        if (dockSymbols && !dockSymbols->isHidden())
-            refreshSymbols();
+        if (wasRo)
+            ed->setReadOnly(true);
+        ed->detectEol(text);
+        const int targetLine = qMin(line, qMax(0, ed->lines() - 1));
+        ed->setCursorPosition(targetLine, qMin(col, ed->lineLength(targetLine)));
+        ed->SendScintilla(QsciScintillaBase::SCI_SETFIRSTVISIBLELINE, firstLine);
+        syncEditorActions();
         updateStatus();
         if (dockSymbols && !dockSymbols->isHidden())
             refreshSymbols();
@@ -5381,6 +5862,216 @@ protected:
             ed->markerDeleteAll(ed->bmMarker);
     }
 
+    void bookmarkLinesOp(const QString &op)
+    {
+        Editor *ed = currentEditor();
+        if (!ed || ed->bmMarker < 0)
+            return;
+        const unsigned int mask = 1u << ed->bmMarker;
+        const int n = ed->lines();
+        if (op == QLatin1String("invert")) {
+            for (int i = 0; i < n; ++i)
+                toggleBookmarkAt(ed, i);
+            return;
+        }
+        QStringList picked, kept;
+        for (int i = 0; i < n; ++i) {
+            const bool hasBm = (ed->markersAtLine(i) & mask) != 0;
+            QString ln = ed->text(i);
+            while (ln.endsWith(QLatin1Char('\n')) || ln.endsWith(QLatin1Char('\r')))
+                ln.chop(1);
+            if (hasBm)
+                picked << ln;
+            else
+                kept << ln;
+        }
+        if (op == QLatin1String("copy") || op == QLatin1String("cut")) {
+            if (!picked.isEmpty())
+                QApplication::clipboard()->setText(picked.join(QLatin1Char('\n')));
+            if (op == QLatin1String("copy")) {
+                statusBar()->showMessage(
+                    I18n::t(QStringLiteral("%1 markierte Zeilen kopiert.")).arg(picked.size()), 3000);
+                return;
+            }
+        }
+        if (ed->isReadOnly())
+            return;
+        const QStringList &out = (op == QLatin1String("del_unmarked")) ? picked : kept;
+        const QString eol = (ed->eolMode() == QsciScintilla::EolWindows) ? QStringLiteral("\r\n")
+                          : (ed->eolMode() == QsciScintilla::EolMac) ? QStringLiteral("\r")
+                                                                     : QStringLiteral("\n");
+        const QByteArray utf8 = out.join(eol).toUtf8();
+        ed->beginUndoAction();
+        ed->SendScintilla(QsciScintillaBase::SCI_CLEARALL);
+        if (!utf8.isEmpty())
+            ed->SendScintilla(QsciScintillaBase::SCI_ADDTEXT,
+                              static_cast<uintptr_t>(utf8.size()), utf8.constData());
+        ed->endUndoAction();
+    }
+
+    void applyStyleToken(int styleIdx)
+    {
+        Editor *ed = currentEditor();
+        if (!ed || styleIdx < 0 || styleIdx >= 5)
+            return;
+        QString word = ed->selectedText();
+        if (word.isEmpty()) {
+            const long pos = ed->SendScintilla(QsciScintillaBase::SCI_GETCURRENTPOS);
+            const long ws = ed->SendScintilla(QsciScintillaBase::SCI_WORDSTARTPOSITION,
+                                              static_cast<uintptr_t>(pos), 1);
+            const long we = ed->SendScintilla(QsciScintillaBase::SCI_WORDENDPOSITION,
+                                              static_cast<uintptr_t>(pos), 1);
+            if (we > ws) {
+                const int len = static_cast<int>(we - ws);
+                QByteArray buf(len + 1, '\0');
+                ed->SendScintilla(QsciScintillaBase::SCI_GETTEXTRANGE,
+                                  static_cast<uintptr_t>(ws),
+                                  static_cast<void *>(buf.data()));
+                word = QString::fromUtf8(buf.constData(), len);
+            }
+        }
+        const QByteArray needle = word.toUtf8();
+        if (needle.isEmpty())
+            return;
+        static const char *const kCols[5] = {
+            "#F59E0B", "#10B981", "#3B82F6", "#EC4899", "#8B5CF6"
+        };
+        const int ind = 9 + styleIdx;
+        ed->SendScintilla(QsciScintillaBase::SCI_INDICSETSTYLE, ind, QsciScintillaBase::INDIC_ROUNDBOX);
+        ed->SendScintilla(QsciScintillaBase::SCI_INDICSETFORE, ind, QColor(QLatin1String(kCols[styleIdx])));
+        ed->SendScintilla(QsciScintillaBase::SCI_INDICSETALPHA, ind, 70);
+        const long docLen = ed->SendScintilla(QsciScintillaBase::SCI_GETLENGTH);
+        ed->SendScintilla(QsciScintillaBase::SCI_SETINDICATORCURRENT, ind);
+        ed->SendScintilla(QsciScintillaBase::SCI_INDICATORCLEARRANGE, 0, docLen);
+        const long savedFlags = ed->SendScintilla(QsciScintillaBase::SCI_GETSEARCHFLAGS);
+        const long savedStart = ed->SendScintilla(QsciScintillaBase::SCI_GETTARGETSTART);
+        const long savedEnd = ed->SendScintilla(QsciScintillaBase::SCI_GETTARGETEND);
+        ed->SendScintilla(QsciScintillaBase::SCI_SETSEARCHFLAGS, 0);
+        long pos = 0;
+        int hits = 0;
+        while (pos < docLen && hits < 2000) {
+            ed->SendScintilla(QsciScintillaBase::SCI_SETTARGETSTART, pos);
+            ed->SendScintilla(QsciScintillaBase::SCI_SETTARGETEND, docLen);
+            const long f = ed->SendScintilla(QsciScintillaBase::SCI_SEARCHINTARGET,
+                                             static_cast<uintptr_t>(needle.size()), needle.constData());
+            if (f < 0)
+                break;
+            const long fe = ed->SendScintilla(QsciScintillaBase::SCI_GETTARGETEND);
+            ed->SendScintilla(QsciScintillaBase::SCI_INDICATORFILLRANGE, f, fe - f);
+            pos = qMax(fe, f + 1);
+            ++hits;
+        }
+        ed->SendScintilla(QsciScintillaBase::SCI_SETSEARCHFLAGS, savedFlags);
+        ed->SendScintilla(QsciScintillaBase::SCI_SETTARGETSTART, savedStart);
+        ed->SendScintilla(QsciScintillaBase::SCI_SETTARGETEND, savedEnd);
+        statusBar()->showMessage(
+            I18n::t(QStringLiteral("Stil %1: %2 Treffer hervorgehoben.")).arg(styleIdx + 1).arg(hits), 3000);
+    }
+
+    void clearStyleTokens()
+    {
+        Editor *ed = currentEditor();
+        if (!ed)
+            return;
+        const long docLen = ed->SendScintilla(QsciScintillaBase::SCI_GETLENGTH);
+        for (int i = 0; i < 5; ++i) {
+            ed->SendScintilla(QsciScintillaBase::SCI_SETINDICATORCURRENT, 9 + i);
+            ed->SendScintilla(QsciScintillaBase::SCI_INDICATORCLEARRANGE, 0, docLen);
+        }
+    }
+
+    void toggleSplitView(bool on)
+    {
+        if (!editorSplitter)
+            return;
+        if (!on) {
+            if (splitEditor) {
+                if (splitDocPtr) {
+                    splitEditor->SendScintilla(QsciScintillaBase::SCI_RELEASEDOCUMENT, 0, splitDocPtr);
+                    splitDocPtr = nullptr;
+                }
+                splitEditor->hide();
+                splitEditor->deleteLater();
+                splitEditor.clear();
+            }
+            return;
+        }
+        Editor *src = currentEditor();
+        if (!src)
+            return;
+        if (!splitEditor) {
+            splitEditor = new Editor(editorSplitter);
+            splitEditor->setFont(font);
+            applyColors(splitEditor);
+            editorSplitter->addWidget(splitEditor);
+            editorSplitter->setSizes({editorSplitter->width() / 2, editorSplitter->width() / 2});
+        }
+        void *docPtr = reinterpret_cast<void *>(
+            src->SendScintilla(QsciScintillaBase::SCI_GETDOCPOINTER));
+        if (docPtr && docPtr != splitDocPtr) {
+            if (splitDocPtr)
+                splitEditor->SendScintilla(QsciScintillaBase::SCI_RELEASEDOCUMENT, 0, splitDocPtr);
+            src->SendScintilla(QsciScintillaBase::SCI_ADDREFDOCUMENT, 0, docPtr);
+            splitEditor->SendScintilla(QsciScintillaBase::SCI_SETDOCPOINTER, 0, docPtr);
+            splitDocPtr = docPtr;
+        }
+        splitEditor->show();
+    }
+
+    void showTabContextMenu(int idx, const QPoint &globalPos)
+    {
+        if (idx < 0 || idx >= tabs->count())
+            return;
+        tabs->setCurrentIndex(idx);
+        Editor *ed = static_cast<Editor *>(tabs->widget(idx));
+        QMenu menu(this);
+        connect(menu.addAction(I18n::t(QStringLiteral("Tab schließen"))), &QAction::triggered,
+                this, [this, idx]{ closeTab(idx); });
+        connect(menu.addAction(I18n::t(QStringLiteral("Andere Tabs schließen"))), &QAction::triggered,
+                this, [this, ed]{
+                    for (int i = tabs->count() - 1; i >= 0; --i)
+                        if (tabs->widget(i) != ed && !closeTab(i))
+                            break;
+                });
+        connect(menu.addAction(I18n::t(QStringLiteral("Alle Tabs schließen"))), &QAction::triggered,
+                this, [this]{ closeAll(); });
+        menu.addSeparator();
+        if (ed && !ed->filepath.isEmpty()) {
+            connect(menu.addAction(I18n::t(QStringLiteral("Neu laden"))), &QAction::triggered,
+                    this, [this]{ reloadCurrentFile(); });
+            connect(menu.addAction(I18n::t(QStringLiteral("Dateipfad kopieren"))), &QAction::triggered,
+                    this, [this, ed]{
+                        QApplication::clipboard()->setText(ed->filepath);
+                        statusBar()->showMessage(I18n::t(QStringLiteral("Pfad kopiert.")), 3000);
+                    });
+            connect(menu.addAction(I18n::t(QStringLiteral("Enthaltenden Ordner öffnen"))), &QAction::triggered,
+                    this, [ed]{ QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(ed->filepath).absolutePath())); });
+        }
+        menu.addSeparator();
+        connect(menu.addAction(I18n::t(QStringLiteral("Geteilte Ansicht umschalten"))), &QAction::triggered,
+                this, [this]{
+                    if (actSplitView)
+                        actSplitView->toggle();
+                });
+        menu.exec(globalPos);
+    }
+
+    void onExternalFileChanged(const QString &path)
+    {
+        if (fsWatcher && QFileInfo::exists(path) && !fsWatcher->files().contains(path))
+            fsWatcher->addPath(path);
+        Editor *ed = currentEditor();
+        if (!ed || ed->filepath.isEmpty() || !pathsReferToSameFile(ed->filepath, path))
+            return;
+        if (!QFileInfo::exists(path)) {
+            statusBar()->showMessage(
+                I18n::t(QStringLiteral("Datei wurde extern gelöscht: %1")).arg(path), 6000);
+            return;
+        }
+        statusBar()->showMessage(
+            I18n::t(QStringLiteral("Datei extern geändert — Ctrl+Alt+R zum Neu laden.")), 6000);
+    }
+
     // ------------------------------------------------- Document statistics
 
     void documentStats()
@@ -6297,6 +6988,31 @@ private:
             QAction *act = menuEdit->addAction(op.label);
             act->setShortcut(op.shortcut);
             connect(act, &QAction::triggered, this, [this, member = op.member]{
+                QWidget *fw = QApplication::focusWidget();
+                if (auto *le = qobject_cast<QLineEdit *>(fw)) {
+                    if (member == &QsciScintilla::undo) le->undo();
+                    else if (member == &QsciScintilla::redo) le->redo();
+                    else if (member == &QsciScintilla::cut) le->cut();
+                    else if (member == &QsciScintilla::copy) le->copy();
+                    else if (member == &QsciScintilla::paste) le->paste();
+                    return;
+                }
+                if (auto *pte = qobject_cast<QPlainTextEdit *>(fw)) {
+                    if (member == &QsciScintilla::undo) pte->undo();
+                    else if (member == &QsciScintilla::redo) pte->redo();
+                    else if (member == &QsciScintilla::cut) pte->cut();
+                    else if (member == &QsciScintilla::copy) pte->copy();
+                    else if (member == &QsciScintilla::paste) pte->paste();
+                    return;
+                }
+                if (auto *te = qobject_cast<QTextEdit *>(fw)) {
+                    if (member == &QsciScintilla::undo) te->undo();
+                    else if (member == &QsciScintilla::redo) te->redo();
+                    else if (member == &QsciScintilla::cut) te->cut();
+                    else if (member == &QsciScintilla::copy) te->copy();
+                    else if (member == &QsciScintilla::paste) te->paste();
+                    return;
+                }
                 if (Editor *ed = currentEditor())
                     (ed->*member)();
             });
@@ -6305,6 +7021,10 @@ private:
         QAction *actAll = menuEdit->addAction(I18n::t(QStringLiteral("Alles auswählen")));
         actAll->setShortcut(QKeySequence(QStringLiteral("Ctrl+A")));
         connect(actAll, &QAction::triggered, this, [this]{
+            QWidget *fw = QApplication::focusWidget();
+            if (auto *le = qobject_cast<QLineEdit *>(fw)) { le->selectAll(); return; }
+            if (auto *pte = qobject_cast<QPlainTextEdit *>(fw)) { pte->selectAll(); return; }
+            if (auto *te = qobject_cast<QTextEdit *>(fw)) { te->selectAll(); return; }
             if (Editor *ed = currentEditor())
                 ed->selectAll(true);
         });
@@ -6475,6 +7195,26 @@ private:
             I18n::t(QStringLiteral("Alle Lesezeichen löschen")));
         connect(actBmClear, &QAction::triggered, this,
                 [this]{ clearBookmarks(); });
+        menuBookmarks->addSeparator();
+        connect(menuBookmarks->addAction(I18n::t(QStringLiteral("Markierte Zeilen kopieren"))),
+                &QAction::triggered, this, [this]{ bookmarkLinesOp(QStringLiteral("copy")); });
+        connect(menuBookmarks->addAction(I18n::t(QStringLiteral("Markierte Zeilen ausschneiden"))),
+                &QAction::triggered, this, [this]{ bookmarkLinesOp(QStringLiteral("cut")); });
+        connect(menuBookmarks->addAction(I18n::t(QStringLiteral("Markierte Zeilen löschen"))),
+                &QAction::triggered, this, [this]{ bookmarkLinesOp(QStringLiteral("del_marked")); });
+        connect(menuBookmarks->addAction(I18n::t(QStringLiteral("Nicht markierte Zeilen löschen"))),
+                &QAction::triggered, this, [this]{ bookmarkLinesOp(QStringLiteral("del_unmarked")); });
+        connect(menuBookmarks->addAction(I18n::t(QStringLiteral("Lesezeichen umkehren"))),
+                &QAction::triggered, this, [this]{ bookmarkLinesOp(QStringLiteral("invert")); });
+
+        QMenu *menuTokens = menuSearch->addMenu(I18n::t(QStringLiteral("Token hervorheben")));
+        for (int i = 0; i < 5; ++i) {
+            connect(menuTokens->addAction(I18n::t(QStringLiteral("Stil %1 anwenden")).arg(i + 1)),
+                    &QAction::triggered, this, [this, i]{ applyStyleToken(i); });
+        }
+        menuTokens->addSeparator();
+        connect(menuTokens->addAction(I18n::t(QStringLiteral("Alle Hervorhebungen entfernen"))),
+                &QAction::triggered, this, [this]{ clearStyleTokens(); });
 
         menuSearch->addSeparator();
         QAction *actSelNext = menuSearch->addAction(
@@ -6506,7 +7246,8 @@ private:
         menuView->addSeparator();
 
         QAction *actZoomIn = menuView->addAction(I18n::t(QStringLiteral("Vergrößern")));
-        actZoomIn->setShortcut(QKeySequence(QStringLiteral("Ctrl++")));
+        actZoomIn->setShortcuts({QKeySequence(QStringLiteral("Ctrl++")),
+                                 QKeySequence(QStringLiteral("Ctrl+="))});
         connect(actZoomIn, &QAction::triggered, this, [this]{ zoom(1); });
 
         QAction *actZoomOut = menuView->addAction(I18n::t(QStringLiteral("Verkleinern")));
@@ -6547,6 +7288,23 @@ private:
         actSymbolsDock->setCheckable(true);
         actSymbolsDock->setChecked(false);
         actSymbolsDock->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+J")));
+        actMapDock = menuView->addAction(I18n::t(QStringLiteral("Dokumentenübersicht")));
+        actMapDock->setCheckable(true);
+        actMapDock->setChecked(false);
+        actMapDock->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+M")));
+        connect(actMapDock, &QAction::toggled, this, [this](bool on) {
+            if (dockMap && dockMap->isVisible() != on) {
+                const QSignalBlocker b(dockMap);
+                dockMap->setVisible(on);
+            }
+            if (on && mapWidget)
+                mapWidget->update();
+        });
+        actSplitView = menuView->addAction(I18n::t(QStringLiteral("Geteilte Ansicht")));
+        actSplitView->setCheckable(true);
+        actSplitView->setChecked(false);
+        actSplitView->setShortcut(QKeySequence(QStringLiteral("F8")));
+        connect(actSplitView, &QAction::toggled, this, [this](bool on) { toggleSplitView(on); });
         connect(actSymbolsDock, &QAction::toggled, this, [this](bool on) {
             if (dockSymbols && dockSymbols->isVisible() != on)
                 dockSymbols->setVisible(on);

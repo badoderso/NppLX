@@ -1023,6 +1023,86 @@ static void testV180Regressions(MainWindow &w)
     CHECK(!err.isEmpty(), "readTextFileBest lehnt Verzeichnis ab");
 }
 
+static void testV190Regressions(MainWindow &w)
+{
+    printf("== Regression: v1.9.0 ==\n");
+    // 1) Unbound colliding QScintilla commands
+    {
+        Editor *ed = newDoc(w, QStringLiteral("alpha\nbeta\ngamma\n"));
+        QsciCommandSet *cmds = ed->standardCommands();
+        CHECK(cmds && cmds->find(QsciCommand::LineDelete)->key() == 0,
+              "v1.9.0: QScintilla LineDelete (Ctrl+Shift+L) ist entbunden");
+        CHECK(cmds && cmds->find(QsciCommand::LineCopy)->key() == 0,
+              "v1.9.0: QScintilla LineCopy (Ctrl+Shift+T) ist entbunden");
+        CHECK(cmds && cmds->find(QsciCommand::WordPartLeft)->key() == 0,
+              "v1.9.0: QScintilla WordPartLeft (Ctrl+/) ist entbunden");
+    }
+    // 2) Multi-cursor selectNextOccurrence does NOT create duplicate selections on wrap
+    {
+        Editor *ed = newDoc(w, QStringLiteral("foo bar foo\n"));
+        ed->setSelection(0, 0, 0, 3);
+        w.selectNextOccurrence();
+        CHECK(ed->SendScintilla(QsciScintillaBase::SCI_GETSELECTIONS) == 2,
+              "v1.9.0: Alt+D markiert zweites Vorkommen");
+        w.selectNextOccurrence();
+        CHECK(ed->SendScintilla(QsciScintillaBase::SCI_GETSELECTIONS) == 2,
+              "v1.9.0: Alt+D erzeugt keine doppelten Selektionen beim Wrap");
+    }
+    // 3) Invalid Base64 does not corrupt buffer
+    {
+        Editor *ed = newDoc(w, QStringLiteral("!!!not-base64!!!"));
+        w.applyTextTool(QStringLiteral("b64_dec"));
+        CHECK(ed->text() == QStringLiteral("!!!not-base64!!!"),
+              "v1.9.0: Ungültiges Base64 überschreibt Buffer nicht");
+    }
+    // 4) CRLF-safe reverse_lines
+    {
+        Editor *ed = newDoc(w, QStringLiteral("eins\r\nzwei\r\ndrei\r\n"));
+        ed->detectEol(ed->text());
+        w.applyTextTool(QStringLiteral("reverse_lines"));
+        CHECK(ed->text() == QStringLiteral("drei\r\nzwei\r\neins\r\n"),
+              "v1.9.0: reverse_lines erhält CRLF und schließendes Zeilenende");
+    }
+    // 5) Bookmark Power Suite (invert + delete unmarked)
+    {
+        Editor *ed = newDoc(w, QStringLiteral("a\nb\nc\n"));
+        w.toggleBookmarkAt(ed, 1);
+        w.bookmarkLinesOp(QStringLiteral("invert"));
+        CHECK((ed->markersAtLine(0) & (1u << ed->bmMarker)) != 0
+                  && (ed->markersAtLine(1) & (1u << ed->bmMarker)) == 0,
+              "v1.9.0: Lesezeichen umkehren");
+        w.bookmarkLinesOp(QStringLiteral("del_unmarked"));
+        CHECK(ed->text().contains(QLatin1Char('a')) && !ed->text().contains(QLatin1Char('b')),
+              "v1.9.0: Nicht markierte Zeilen löschen");
+    }
+    // 6) 5-Color Style Token Highlighting
+    {
+        Editor *ed = newDoc(w, QStringLiteral("tok x tok y\n"));
+        ed->setSelection(0, 0, 0, 3);
+        w.applyStyleToken(0);
+        const long ind = ed->SendScintilla(QsciScintillaBase::SCI_INDICATORVALUEAT, 9UL, 0L);
+        CHECK(ind != 0, "v1.9.0: Token-Hervorhebung Stil 1 gesetzt");
+        w.clearStyleTokens();
+        const long indAfter = ed->SendScintilla(QsciScintillaBase::SCI_INDICATORVALUEAT, 9UL, 0L);
+        CHECK(indAfter == 0, "v1.9.0: Token-Hervorhebungen entfernt");
+    }
+    // 7) Split View shared buffer + clean release
+    {
+        Editor *ed = newDoc(w, QStringLiteral("shared doc\n"));
+        w.toggleSplitView(true);
+        CHECK(w.splitEditor && w.splitEditor->isVisible() && w.splitDocPtr != nullptr,
+              "v1.9.0: Geteilte Ansicht öffnet mit gemeinsamem Puffer");
+        CHECK(w.splitEditor->text() == ed->text(),
+              "v1.9.0: Geteilte Ansicht zeigt identischen Inhalt");
+        w.toggleSplitView(false);
+        CHECK(!w.splitEditor && w.splitDocPtr == nullptr,
+              "v1.9.0: Geteilte Ansicht gibt Dokumentreferenz sauber frei");
+    }
+    // 8) Document Map dock exists
+    CHECK(w.dockMap != nullptr && w.mapWidget != nullptr,
+          "v1.9.0: Dokumentenübersicht-Dock ist vorhanden");
+}
+
 int main(int argc, char *argv[])
 {
     qputenv("QT_QPA_PLATFORM", "offscreen");
@@ -1052,6 +1132,7 @@ int main(int argc, char *argv[])
     testUiAndPerformance(w, dlg);
     testV170Regressions(w, dlg);
     testV180Regressions(w);
+    testV190Regressions(w);
 
     for (Editor *ed : w.editors)
         ed->setModified(false);

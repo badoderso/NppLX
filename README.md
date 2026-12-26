@@ -2,7 +2,7 @@
 
 A tabbed text editor in the style of Notepad++ for Linux.
 Written in C++17 with Qt6 Widgets and QScintilla (the Scintilla editing component).
-Current source version: **1.8.0** (`version.h`).
+Current source version: **1.9.0** (`version.h`).
 
 > NppLX is an independent reimplementation of the editor's behavior. It is not part of
 > Notepad++ and is not endorsed by its maintainers. Notepad++ is a trademark of its
@@ -200,7 +200,7 @@ package installation: `sudo apt remove npplx`.
 
 ```bash
 packaging/build-deb.sh
-sudo apt install ./dist/npplx_1.8.0-1_amd64.deb
+sudo apt install ./dist/npplx_1.9.0-1_amd64.deb
 # Later, without touching your documents or ~/.config/NppLX:
 sudo apt remove npplx
 ```
@@ -211,7 +211,7 @@ a hard dependency. To verify installation and removal in a disposable DPKG
 root without changing the host:
 
 ```bash
-packaging/test-deb.sh dist/npplx_1.8.0-1_amd64.deb
+packaging/test-deb.sh dist/npplx_1.9.0-1_amd64.deb
 ```
 
 ### From source (install.sh)
@@ -326,7 +326,7 @@ npplx --to-pdf <input-file> [output-file] [--plain]
 runs every suite with a hard timeout. The current strict evidence run executes
 **1,584 checks with zero failures**:
 
-- 342 functional checks covering the original feature groups and GUI/tab
+- 369 functional checks covering the original feature groups and GUI/tab
   management in offscreen mode
 - 482 regression, security and performance checks covering Unicode, empty
   regex matches, selection boundaries, atomic save failures, BOM/no-BOM

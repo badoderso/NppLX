@@ -256,7 +256,8 @@ static void testMainWindow(const QString &shotDir)
               && window.dockResults->titleBarWidget()
               && window.dockOut->titleBarWidget()
               && window.dockSymbols->titleBarWidget()
-              && window.findChildren<QWidget *>(QStringLiteral("dockTitleBar")).size() == 4
+              && window.dockMap->titleBarWidget()
+              && window.findChildren<QWidget *>(QStringLiteral("dockTitleBar")).size() == 5
               && window.findChildren<QWidget *>(QStringLiteral("dockHeader")).isEmpty()
               && window.mdView->parentWidget()->layout()->count() == 1,
           "Jedes Dock besitzt genau eine moderne Kopfzeile");
@@ -267,8 +268,8 @@ static void testMainWindow(const QString &shotDir)
         dockTitleTargets = dockTitleTargets && button->width() >= 20
                            && button->height() >= 20;
     }
-    CHECK(dockTitleButtons == 8 && dockTitleTargets,
-          "Alle acht Dock-Float/CloseButtons besitzen kompakte Desktop-Ziele");
+    CHECK(dockTitleButtons == 10 && dockTitleTargets,
+          "Alle zehn Dock-Float/CloseButtons besitzen kompakte Desktop-Ziele");
     int visibleScrollbars = 0;
     bool scrollbarTargets = true;
     for (QScrollBar *bar : window.mdView->findChildren<QScrollBar *>()) {

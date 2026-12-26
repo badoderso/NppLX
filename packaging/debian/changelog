@@ -1,3 +1,30 @@
+npplx (1.9.0-1) resolute; urgency=medium
+
+  * New Notepad++ powerhouse features: Document Map / Minimap dock
+    (Ctrl+Alt+M, indent-aware scaled line bars + bookmark ticks + draggable
+    viewport slider), Split View / Clone to Secondary View (F8, shared Scintilla
+    document buffer via SCI_ADDREFDOCUMENT/SCI_RELEASEDOCUMENT), True
+    prefix/suffix-trimmed LCS Side-by-Side Diff (NoWrap QPlainTextEdit, V+H
+    scroll sync, EOL-ignore toggle, prev/next diff jump), External File Change
+    Detection (QFileSystemWatcher), Bookmark Power Suite (cut/copy/delete
+    marked, delete unmarked, invert), 5-Color Style Token Highlighting
+    (indicators 9..13), Tab Bar context menu, and rich status bar (lines,
+    selection count, multi-cursor badge, RO, REC).
+  * Bug fixes: unbind 10 colliding QScintilla default shortcuts (Ctrl+Shift+L,
+    Ctrl+Shift+T, Ctrl+L, Ctrl+D, Ctrl+/, Ctrl+Shift+/, Ctrl+U, Ctrl+Shift+U,
+    Ctrl++, Ctrl+-), connect SCN_URIDROPPED for editor-canvas drag-and-drop,
+    capture full macro string/integer lParams with QPointer<Editor> tracking,
+    route Edit menu shortcuts to focused dock widgets, deduplicate multi-cursor
+    selection wraps + restore search flags/target + SCI_SCROLLCARET, fix
+    reloadCurrentFile (discard prompt, read-only reload, encoding/EOL/cursor
+    preservation, single symbol refresh), debounce Function List + CRLF/ReDoS
+    regex hardening + Bash/SQL/YAML/4-space JSON support, CRLF-safe text tools +
+    Base64 validation + NUL-safe replace + extended ANSI strip, addEditor EOL
+    sync, closeAll closedFiles tracking, symlink-safe resultsTree jumps, and
+    Ctrl+= zoom-in alternate shortcut.
+
+ -- badoderso <badoderso@users.noreply.github.com>  Sat, 26 Dec 2026 01:40:00 +0100
+
 npplx (1.8.0-1) resolute; urgency=medium
 
   * New Notepad++ powerhouse features: Function List / Symbol Outline dock
